@@ -1,0 +1,122 @@
+<?php
+/**
+ * Reusable HTTP middleware guards for authentication, password-change enforcement, and RBAC scope checks.
+ */
+
+declare(strict_types=1);
+
+namespace JudicialTrack\Middleware;
+
+use JudicialTrack\Config\AppConfig;
+use JudicialTrack\Core\AccessControl;
+use JudicialTrack\Core\Auth;
+use JudicialTrack\Core\Session;
+
+/**
+ * Redirect unauthenticated visitors to login.php; return active revalidated user context.
+ *
+ * @return array<string, mixed>
+ */
+function jt_require_auth(string $basePath = '', bool $allowPendingPasswordChange = false): array
+{
+    Session::sendNoCacheHeaders();
+
+    try {
+        $user = AccessControl::currentUser();
+    } catch (\Throwable $e) {
+        error_log('[JUDICIAL TRACK][Middleware] Auth validation failed: ' . $e->getMessage());
+        $user = null;
+    }
+
+    if ($user === null) {
+        Session::setFlash('auth_notice', 'Please sign in to access authorised JUDICIAL TRACK pages.');
+        header('Location: ' . $basePath . 'login.php');
+        exit;
+    }
+
+    if (!AccessControl::hasPermission(AppConfig::PERM_AUTH_ACCESS_PORTAL, $user)) {
+        AccessControl::denyAccess('MISSING_PORTAL_PERMISSION', 'Your role does not permit accessing authenticated portal pages.', $basePath);
+    }
+
+    if (!$allowPendingPasswordChange && !empty($user['must_change_password'])) {
+        header('Location: ' . $basePath . 'change-password.php');
+        exit;
+    }
+
+    return $user;
+}
+
+/**
+ * Require a specific authenticated role AND verify any URL organisational query parameters against scope.
+ *
+ * @param array<int, string> $allowedRoles
+ * @return array<string, mixed>
+ */
+function jt_require_role(array $allowedRoles, string $basePath = '../'): array
+{
+    $user = jt_require_auth($basePath, false);
+    $roleCode = (string) ($user['role_code'] ?? '');
+
+    if (!in_array($roleCode, $allowedRoles, true)) {
+        AccessControl::denyAccess(
+            'ROLE_MISMATCH',
+            'You are not authorised to access this role-specific workspace.',
+            $basePath
+        );
+    }
+
+    // Reject manipulated query parameters (IDOR defense on court_id, section_id, table_id)
+    if (isset($_GET['court_id']) && $_GET['court_id'] !== '') {
+        $reqCourtId = filter_var($_GET['court_id'], FILTER_VALIDATE_INT);
+        if ($reqCourtId === false || !AccessControl::canAccessCourt((int) $reqCourtId, $user)) {
+            AccessControl::denyAccess(
+                'COURT_SCOPE_MANIPULATION',
+                'Access denied: requested court parameter falls outside your authorised assignment.',
+                $basePath
+            );
+        }
+    }
+
+    if (isset($_GET['section_id']) && $_GET['section_id'] !== '') {
+        $reqSectionId = filter_var($_GET['section_id'], FILTER_VALIDATE_INT);
+        $reqCourtId = isset($_GET['court_id']) && $_GET['court_id'] !== '' ? (int) $_GET['court_id'] : null;
+        if ($reqSectionId === false || !AccessControl::canAccessSection((int) $reqSectionId, $reqCourtId, $user)) {
+            AccessControl::denyAccess(
+                'SECTION_SCOPE_MANIPULATION',
+                'Access denied: requested section parameter falls outside your authorised assignment.',
+                $basePath
+            );
+        }
+    }
+
+    if (isset($_GET['table_id']) && $_GET['table_id'] !== '') {
+        $reqTableId = filter_var($_GET['table_id'], FILTER_VALIDATE_INT);
+        $reqSectionId = isset($_GET['section_id']) && $_GET['section_id'] !== '' ? (int) $_GET['section_id'] : null;
+        $reqCourtId = isset($_GET['court_id']) && $_GET['court_id'] !== '' ? (int) $_GET['court_id'] : null;
+        if ($reqTableId === false || !AccessControl::canAccessTable((int) $reqTableId, $reqSectionId, $reqCourtId, $user)) {
+            AccessControl::denyAccess(
+                'TABLE_SCOPE_MANIPULATION',
+                'Access denied: requested work table parameter falls outside your authorised assignment.',
+                $basePath
+            );
+        }
+    }
+
+    return $user;
+}
+
+/**
+ * Redirect already-authenticated staff away from login.php to their role landing page.
+ */
+function jt_redirect_if_authenticated(string $basePath = ''): void
+{
+    try {
+        $user = AccessControl::currentUser();
+        if ($user !== null) {
+            header('Location: ' . $basePath . Auth::resolvePostLoginRedirect($user));
+            exit;
+        }
+    } catch (\Throwable $e) {
+        // Stay on login page safely if DB is unavailable; login submit handles clean error messaging
+    }
+}

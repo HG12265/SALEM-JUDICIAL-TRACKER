@@ -1,0 +1,28 @@
+# JUDICIAL TRACK — PostgreSQL Database Schema (Phase 02)
+
+Central database name: `judicial_track`  
+Timestamps: Stored as `TIMESTAMPTZ` (timezone-aware instants).
+
+## Organisational Hierarchy Model
+
+1. **`courts`** — Judicial courts under Salem District Judiciary (supports 33+ configurable courts; unique `court_code`).
+2. **`sections`** — Organisational sections:
+   - Court-specific sections (`is_common = FALSE`, `court_id IS NOT NULL`, `section_type` in `SEALING`, `SCRUTINY`, `BENCH_CLERK`, `COPY`, `STENO`, `MISCELLANEOUS`, `RECORD_SECTION`, `STORE_ROOM`).
+   - One shared District-level Common Filing Section (`is_common = TRUE`, `court_id IS NULL`, `section_type = 'COMMON_FILING'`), enforced by `chk_sections_common_vs_court` and partial unique index `uq_sections_single_common_filing`.
+3. **`section_tables`** — Physical work tables inside any section (`section_id` FK; `table_code` unique per parent section).
+
+## Staff, Accounts, RBAC & Assignments
+
+4. **`staff`** — Personnel records (`employee_code` unique case-insensitively, `full_name`, `designation`, optional `email`/`phone`, `is_active`).
+5. **`users`** — Individual login accounts (`staff_id` unique 1-to-1 FK, normalised lowercase `username`, Argon2id `password_hash`, `must_change_password`, `last_login_at`).
+6. **`roles`** — Canonical roles (`SUPER_ADMIN`, `COURT_ADMIN`, `SECTION_STAFF`, `TABLE_STAFF`, `COMMON_FILING_STAFF`).
+7. **`permissions`** & **`role_permissions`** — Least-privilege permission definitions mapped to roles.
+8. **`user_assignments`** — Organisational role scope binding (`user_id`, `role_id`, `court_id`, `section_id`, `table_id`, `is_active`, `assigned_at`, `assigned_by`, `ended_at`).
+   - Enforced at the database layer via `trg_validate_user_assignment` (`BEFORE INSERT OR UPDATE`) so invalid role/court/section/table combinations are always rejected.
+
+## Security & Audit Tables
+
+9. **`login_history`** — Authentication success, failure, throttling blocks, session expirations/revocations, password change events, and `logout_at`. Never stores secrets.
+10. **`audit_logs`** — Append-only audit trail (`JSONB` metadata, organisational scope FKs). Database trigger `trg_audit_logs_immutable` blocks all `UPDATE` and `DELETE` operations.
+11. **`auth_rate_limits`** — Cross-session PostgreSQL sliding-window failure counters and temporary cooldown timestamps (`IP`, `USER_IP`, `USERNAME`). Never applies permanent lockout.
+12. **`schema_migrations`** — Tracks executed SQL migration filenames and SHA-256 checksums for idempotent re-runs.

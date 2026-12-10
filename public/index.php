@@ -11,7 +11,7 @@ $pageDescription = 'A unified digital platform for secure case bundle tracking, 
 $activeNav = 'home';
 $basePath = '';
 
-require __DIR__ . '/includes/header.php';
+require __DIR__ . '/../includes/header.php';
 
 /**
  * Return inline SVG markup for capability card icons.
@@ -147,4 +147,4 @@ $capabilities = [
         </section>
 
 <?php
-require __DIR__ . '/includes/footer.php';
+require __DIR__ . '/../includes/footer.php';

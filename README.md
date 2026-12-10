@@ -3,69 +3,190 @@
 **Standalone Judicial Case Bundle & Document Tracking System**  
 *Salem District Judiciary*
 
-## Phase 01 — Project Foundation and Homepage
+## Project Overview
 
-This repository contains the Phase 01 foundation for **JUDICIAL TRACK**, establishing the modular PHP template architecture, institutional CSS design system, local vector assets, responsive navigation, and accessible homepage portal entry point.
+**JUDICIAL TRACK** is a standalone three-tier web application being developed incrementally for **Salem District Judiciary** to support 33 courts, one shared district-level Common Filing Section, configurable court sections, physical work tables, individual staff accounts, and hierarchical access control.
 
-> **Note:** Phase 01 strictly covers the project foundation and homepage interface. Authentication, PostgreSQL integration, dashboards, QR generation, and operational modules are scheduled for subsequent phases.
+- **Phase 01 (Completed):** Institutional homepage, design system, reusable header/footer, local SVG assets, and responsive navigation.
+- **Phase 02 (Completed):** PostgreSQL database foundation (`judicial_track`), versioned SQL migrations, secure PDO connection, Argon2id staff authentication, cross-session login rate limiting, hierarchical RBAC, secure sessions, CSRF protection, Super Admin CLI bootstrap, password change workflow, and minimal protected role landing pages.
 
-## Technology Stack
+## Finalised Technology Stack
 
-- **Frontend:** HTML5, CSS3, Vanilla JavaScript (no external frameworks or CDN dependencies)
-- **Backend:** PHP (reusable template layout structure)
-- **Database:** PostgreSQL *(planned for Phase 02+)*
-- **Architecture:** Three-tier web application
+- **Frontend:** HTML5, CSS3, Vanilla JavaScript (zero external frameworks or CDN dependencies)
+- **Backend:** Core PHP (`>= 8.1`; tested on PHP 8.3.37)
+- **Database:** PostgreSQL (`>= 14`; verified installed PostgreSQL 16)
+- **Database Driver:** PHP `PDO` with `PDO_PGSQL`
+- **Architecture:** Modular three-tier web architecture with `public/` as the sole exposed document root
+
+## Requirements & PHP Extensions
+
+- **PHP:** `8.1+` CLI & web SAPI
+- **Required PHP Extensions:** `pdo`, `pdo_pgsql` (Argon2id `PASSWORD_ARGON2ID` recommended and enabled in PHP 8.3)
+- **PostgreSQL:** PostgreSQL Server `14+` and `psql` CLI
 
 ## Project Structure
 
 ```text
 SALEM-JUDICIAL-TRACKER/
-├── index.php
-├── assets/
-│   ├── css/
-│   │   ├── main.css
-│   │   └── responsive.css
-│   ├── js/
-│   │   └── main.js
-│   └── images/
-│       ├── courthouse-mark.svg
-│       └── hero-record-tracking.svg
+├── app/
+│   ├── bootstrap.php
+│   ├── config/
+│   │   ├── app.php
+│   │   └── database.php
+│   ├── core/
+│   │   ├── AccessControl.php
+│   │   ├── Auth.php
+│   │   ├── Csrf.php
+│   │   └── Session.php
+│   ├── middleware/
+│   │   └── auth_guard.php
+│   ├── models/
+│   │   ├── AuditRepository.php
+│   │   └── UserRepository.php
+│   └── views/
+│       └── role_landing.php
+├── database/
+│   ├── init_database.sql
+│   ├── schema.md
+│   ├── migrations/
+│   │   ├── 001_initial_schema.sql
+│   │   ├── 002_seed_roles_permissions.sql
+│   │   └── 003_triggers_and_indexes.sql
+│   └── seeds/
+│       └── dev_fixtures.php
 ├── includes/
 │   ├── header.php
 │   └── footer.php
+├── public/
+│   ├── index.php
+│   ├── login.php
+│   ├── logout.php
+│   ├── change-password.php
+│   ├── dashboard/
+│   │   ├── super-admin.php
+│   │   ├── court-admin.php
+│   │   ├── section-staff.php
+│   │   ├── table-staff.php
+│   │   └── common-filing.php
+│   └── assets/
+├── scripts/
+│   ├── migrate.php
+│   └── create_super_admin.php
+├── tests/
+│   ├── run_static_and_unit_tests.php
+│   └── run_integration_tests.php
+├── .env.example
+├── .gitignore
 └── README.md
 ```
 
-## Local Setup & Running the Application
+## Database Setup & Migrations (Windows)
 
-### Prerequisites
+### 1. Create Database and Limited-Privilege Role
 
-- PHP 8.1 or higher installed and available on `PATH` (tested on PHP 8.3.37).
-- Any modern desktop or mobile web browser.
+Edit a copy of `database/init_database.sql` (replace `REPLACE_WITH_STRONG_APP_DB_PASSWORD` with a strong password), then execute as the PostgreSQL superuser:
 
-### Run Locally
-
-Open a terminal in the project root directory (`SALEM-JUDICIAL-TRACKER`) and run the built-in PHP development server:
-
-```bash
-php -S localhost:8000
+```powershell
+psql -U postgres -h 127.0.0.1 -p 5432 -f database/init_database.sql
 ```
 
-Then open your browser and visit:
+### 2. Configure Environment Variables
 
-```text
-http://localhost:8000
+Copy `.env.example` to `.env` in the project root and set the actual database credentials:
+
+```powershell
+Copy-Item .env.example .env
 ```
 
-*(The PHP built-in server is for local development and verification only, not production deployment.)*
+Update `DB_HOST`, `DB_PORT`, `DB_NAME=judicial_track`, `DB_USER=judicial_track_app`, and `DB_PASSWORD` inside `.env`. Never commit `.env` to Git.
 
-## Phase 02 Integration Notes
+### 3. Run Versioned SQL Migrations
 
-- **Staff Authentication Hook:** `includes/header.php` checks for a configured `$staffLoginRoute` or an active `login.php` in the project root. In Phase 01, clicking **Staff Login** or **Access Staff Portal** opens an accessible informational notice dialog. Once Phase 02 introduces `login.php` (or sets `$staffLoginRoute`), both entry buttons automatically link directly to the staff login route.
-- **Planned Access Hierarchy:**
-  - Level 1: Super Admin (all 33 courts)
-  - Level 2: Court Admin (assigned court)
-  - Level 3: Section Staff (assigned section)
-  - Level 4: Table Staff (assigned physical work table)
-  - District-level access for the Common Filing Section
-- **Confidential Configuration:** Future database credentials and environment secrets must remain outside web-accessible directories.
+Execute the idempotent PHP migration runner from the project root:
+
+```powershell
+php scripts/migrate.php
+```
+
+Migrations tracked in `schema_migrations`:
+1. `001_initial_schema.sql` — Tables, primary/foreign keys, unique/check constraints.
+2. `002_seed_roles_permissions.sql` — Five roles, least-privilege permissions, single shared Common Filing Section (`CFS-01`).
+3. `003_triggers_and_indexes.sql` — Cross-record organisational assignment validation trigger, append-only `audit_logs` immutability trigger, `updated_at` triggers, and operational indexes.
+
+### 4. Bootstrap the Initial Super Admin Account (CLI Only)
+
+```powershell
+php scripts/create_super_admin.php
+```
+
+Follow the interactive prompts (Employee Code, Full Name, Designation, Username, optional Email/Phone, Password). Password input is masked interactively and never stored in plaintext or logged.
+
+### 5. Optional Development Sample Fixtures (Non-Production Only)
+
+To seed labelled sample courts (`SAMPLE-CRT-01`, `SAMPLE-CRT-02`), sections, tables, and test users across all five roles with runtime-generated random passwords:
+
+```powershell
+php database/seeds/dev_fixtures.php
+```
+
+*(Automatically blocked if `APP_ENV=production`.)*
+
+## Running Locally
+
+Start the PHP built-in development server exposing **only `public/`** from the project root:
+
+```powershell
+php -S localhost:8000 -t public
+```
+
+Access:
+- Homepage: `http://localhost:8000/`
+- Staff Login: `http://localhost:8000/login.php`
+
+*(The PHP built-in server is strictly for local development and verification, not production deployment.)*
+
+## Authentication & Role Hierarchy
+
+### Role Levels & Scope Rules
+
+1. **`SUPER_ADMIN` (Level 1 — District Level):** Full district overview across all courts and the shared Common Filing Section (`court_id = NULL, section_id = NULL, table_id = NULL`).
+2. **`COURT_ADMIN` (Level 2 — Court Level):** Restricted strictly to the assigned court (`court_id` set, `section_id/table_id = NULL`).
+3. **`SECTION_STAFF` (Level 3 — Section Level):** Restricted strictly to the assigned court and section (`court_id` and `section_id` set, `table_id = NULL`).
+4. **`TABLE_STAFF` (Level 4 — Physical Work Table Level):** Restricted strictly to the assigned court, section, and physical work table (`court_id`, `section_id`, `table_id` all set).
+5. **`COMMON_FILING_STAFF` (District Filing Role):** Assigned to the single shared district-level Common Filing Section (`court_id = NULL`, `section_id` = `CFS-01`, optional `table_id`). Access to filing activities does not grant access to court-internal judicial records.
+
+### Login Instructions
+
+1. Click **Staff Login** or **Access Staff Portal** on the homepage (or navigate to `/login.php`).
+2. Enter your individual **Username or Staff ID** and **Password**.
+3. If `must_change_password` is enabled, you will be redirected to `/change-password.php` before accessing your role workspace.
+4. Password resets are strictly administrator-assisted (no unimplemented self-service reset links).
+
+## Security Controls
+
+- **Public Root Isolation:** `app/`, `database/`, `scripts/`, `includes/`, `tests/`, and `.env` reside outside `public/` and cannot be downloaded over HTTP.
+- **Password Security:** Argon2id (`PASSWORD_ARGON2ID`) hashing with 12+ character complexity policy (`Auth::validatePasswordPolicy`).
+- **Prepared Statements & XSS Prevention:** Native PDO prepared statements (`ATTR_EMULATE_PREPARES => false`) and strict HTML escaping (`jt_escape`).
+- **Session & CSRF Protection:** Custom session name (`JUDICIAL_TRACK_SID`), `HttpOnly`, `SameSite=Lax`, `use_strict_mode`, session ID regeneration on login/password change, 30-minute idle timeout, 8-hour absolute expiry, DB revalidation on every protected request, POST-only logout, no-cache headers, and timing-safe CSRF token verification (`hash_equals`).
+- **Brute-Force Throttling:** Cross-session PostgreSQL sliding-window rate limiting in `auth_rate_limits` with temporary cooldowns (no permanent external lockout).
+- **Audit Immutability:** `audit_logs` blocks all `UPDATE` and `DELETE` operations via PostgreSQL trigger `trg_audit_logs_immutable`.
+
+## Running Tests
+
+### Static / Unit / Security Logic Suite (No DB credentials needed)
+
+```powershell
+php tests/run_static_and_unit_tests.php
+```
+
+### Live PostgreSQL Integration Suite (Requires configured `.env` and migrated `judicial_track` DB)
+
+```powershell
+php tests/run_integration_tests.php
+```
+
+## Known Limitations (Phase 02 Scope)
+
+- Role landing pages (`public/dashboard/*.php`) are intentionally minimal authenticated verification screens; operational dashboards and all 9 functional case/document/QR modules are deferred to Phase 03+.
+- Production deployments must run behind HTTPS with `SESSION_SECURE_COOKIE=true` and `APP_ENV=production` configured in `.env`.
+- Local execution of PostgreSQL migrations and live DB integration tests requires creating the `judicial_track` database and configuring `.env` with valid database credentials.

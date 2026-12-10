@@ -26,10 +26,12 @@ $pageTitle = $pageTitle ?? 'JUDICIAL TRACK — Salem District Judiciary';
 $pageDescription = $pageDescription ?? 'Standalone judicial case bundle and document tracking system for Salem District Judiciary.';
 $activeNav = $activeNav ?? 'home';
 $basePath = $basePath ?? '';
+$headerVariant = $headerVariant ?? 'public'; // 'public' | 'auth' | 'protected'
+$extraStylesheets = $extraStylesheets ?? [];
 
-// Phase 02 hook: automatically connects to login.php when introduced, or any explicitly configured route.
+// Phase 02: automatically connects to public/login.php when present, or any explicitly configured route.
 if (!isset($staffLoginRoute)) {
-    $defaultLoginFile = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'login.php';
+    $defaultLoginFile = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'public' . DIRECTORY_SEPARATOR . 'login.php';
     $staffLoginRoute = is_file($defaultLoginFile) ? ($basePath . 'login.php') : null;
 }
 ?>
@@ -44,6 +46,9 @@ if (!isset($staffLoginRoute)) {
     <link rel="icon" type="image/svg+xml" href="<?php echo jt_escape($basePath); ?>assets/images/courthouse-mark.svg">
     <link rel="stylesheet" href="<?php echo jt_escape($basePath); ?>assets/css/main.css">
     <link rel="stylesheet" href="<?php echo jt_escape($basePath); ?>assets/css/responsive.css">
+<?php foreach ($extraStylesheets as $stylesheet) : ?>
+    <link rel="stylesheet" href="<?php echo jt_escape($basePath . $stylesheet); ?>">
+<?php endforeach; ?>
 </head>
 <body>
     <a class="skip-link" href="#main-content">Skip to main content</a>
@@ -82,7 +87,7 @@ if (!isset($staffLoginRoute)) {
 $homeHref = $activeNav === 'home' ? '#home' : ($basePath . 'index.php#home');
 $overviewHref = $activeNav === 'home' ? '#system-overview' : ($basePath . 'index.php#system-overview');
 ?>
-                    <a class="brand" href="<?php echo jt_escape($homeHref); ?>">
+                    <a class="brand" href="<?php echo jt_escape($headerVariant === 'protected' ? ($basePath . 'index.php') : $homeHref); ?>">
                         <img
                             src="<?php echo jt_escape($basePath); ?>assets/images/courthouse-mark.svg"
                             alt=""
@@ -97,6 +102,7 @@ $overviewHref = $activeNav === 'home' ? '#system-overview' : ($basePath . 'index
                         </span>
                     </a>
 
+                    <?php if ($headerVariant !== 'protected') : ?>
                     <button
                         type="button"
                         class="nav-toggle"
@@ -131,6 +137,7 @@ $overviewHref = $activeNav === 'home' ? '#system-overview' : ($basePath . 'index
                                     href="<?php echo jt_escape($overviewHref); ?>"
                                 >System Overview</a>
                             </li>
+                            <?php if ($headerVariant === 'public') : ?>
                             <li class="nav-item nav-item--action">
                                 <?php if ($staffLoginRoute !== null) : ?>
                                     <a class="btn btn--primary nav-cta" href="<?php echo jt_escape($staffLoginRoute); ?>">
@@ -157,8 +164,10 @@ $overviewHref = $activeNav === 'home' ? '#system-overview' : ($basePath . 'index
                                     </button>
                                 <?php endif; ?>
                             </li>
+                            <?php endif; ?>
                         </ul>
                     </nav>
+                    <?php endif; ?>
                 </div>
             </div>
         </header>

@@ -14,6 +14,7 @@ if (!function_exists('jt_escape')) {
 
 $basePath = $basePath ?? '';
 $staffLoginRoute = $staffLoginRoute ?? null;
+$extraScripts = $extraScripts ?? [];
 $currentYear = date('Y');
 ?>
         </main>
@@ -104,5 +105,8 @@ $currentYear = date('Y');
     <?php endif; ?>
 
     <script src="<?php echo jt_escape($basePath); ?>assets/js/main.js" defer></script>
+<?php foreach ($extraScripts as $script) : ?>
+    <script src="<?php echo jt_escape($basePath . $script); ?>" defer></script>
+<?php endforeach; ?>
 </body>
 </html>
