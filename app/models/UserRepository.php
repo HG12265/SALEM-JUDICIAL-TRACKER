@@ -130,10 +130,13 @@ final class UserRepository
                 u.password_hash,
                 u.is_active AS user_is_active,
                 u.must_change_password,
+                u.session_version,
                 u.last_login_at,
                 s.employee_code,
                 s.full_name,
                 s.designation,
+                s.email,
+                s.phone,
                 s.is_active AS staff_is_active,
                 ua.id AS assignment_id,
                 ua.role_id,
@@ -141,6 +144,9 @@ final class UserRepository
                 ua.section_id,
                 ua.table_id,
                 ua.is_active AS assignment_is_active,
+                ua.assigned_at,
+                ua.effective_date,
+                ua.assignment_reason,
                 ua.ended_at,
                 r.role_code,
                 r.role_name,
@@ -225,14 +231,22 @@ final class UserRepository
         $stmt->execute();
     }
 
-    public function updatePasswordHash(int $userId, string $passwordHash, bool $clearMustChange): void
+    public function updatePasswordHash(int $userId, string $passwordHash, bool $clearMustChange): int
     {
         $stmt = $this->pdo->prepare(
-            'UPDATE users SET password_hash = :hash, must_change_password = :must_change, password_changed_at = CURRENT_TIMESTAMP WHERE id = :id'
+            'UPDATE users
+             SET password_hash = :hash,
+                 must_change_password = :must_change,
+                 password_changed_at = CURRENT_TIMESTAMP,
+                 session_version = session_version + 1
+             WHERE id = :id
+             RETURNING session_version'
         );
         $stmt->bindValue(':hash', $passwordHash, PDO::PARAM_STR);
         $stmt->bindValue(':must_change', !$clearMustChange, PDO::PARAM_BOOL);
         $stmt->bindValue(':id', $userId, PDO::PARAM_INT);
         $stmt->execute();
+        $version = $stmt->fetchColumn();
+        return $version !== false ? (int) $version : 1;
     }
 }

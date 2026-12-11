@@ -282,4 +282,218 @@ final class AuditRepository
             'k2' => mb_substr($normalizedUsername, 0, 255),
         ]);
     }
+
+    /**
+     * Fetch paginated, filtered administrative audit logs (read-only).
+     *
+     * @param array<string, mixed> $filters
+     * @return array{rows: array<int, array<string, mixed>>, total: int}
+     */
+    public function searchAuditLogs(array $filters, int $limit, int $offset): array
+    {
+        $where = ['1=1'];
+        $params = [];
+
+        if (!empty($filters['search'])) {
+            $where[] = '(al.description ILIKE :search OR al.action ILIKE :search OR al.entity_type ILIKE :search OR COALESCE(u.username, \'\') ILIKE :search OR COALESCE(s.full_name, \'\') ILIKE :search OR COALESCE(s.employee_code, \'\') ILIKE :search)';
+            $params[':search'] = '%' . $filters['search'] . '%';
+        }
+        if (!empty($filters['action'])) {
+            $where[] = 'al.action = :action';
+            $params[':action'] = $filters['action'];
+        }
+        if (!empty($filters['entity_type'])) {
+            $where[] = 'al.entity_type = :entity_type';
+            $params[':entity_type'] = $filters['entity_type'];
+        }
+        if (!empty($filters['user_id'])) {
+            $where[] = 'al.user_id = :user_id';
+            $params[':user_id'] = (int) $filters['user_id'];
+        }
+        if (!empty($filters['court_id'])) {
+            $where[] = 'al.court_id = :court_id';
+            $params[':court_id'] = (int) $filters['court_id'];
+        }
+        if (!empty($filters['section_id'])) {
+            $where[] = 'al.section_id = :section_id';
+            $params[':section_id'] = (int) $filters['section_id'];
+        }
+        if (!empty($filters['date_from'])) {
+            $where[] = "(al.created_at AT TIME ZONE 'Asia/Kolkata')::date >= :date_from";
+            $params[':date_from'] = $filters['date_from'];
+        }
+        if (!empty($filters['date_to'])) {
+            $where[] = "(al.created_at AT TIME ZONE 'Asia/Kolkata')::date <= :date_to";
+            $params[':date_to'] = $filters['date_to'];
+        }
+
+        $whereSql = implode(' AND ', $where);
+
+        $countSql = "
+            SELECT COUNT(*)
+            FROM audit_logs al
+            LEFT JOIN users u ON u.id = al.user_id
+            LEFT JOIN staff s ON s.id = u.staff_id
+            WHERE {$whereSql}
+        ";
+        $countStmt = $this->pdo->prepare($countSql);
+        $countStmt->execute($params);
+        $total = (int) $countStmt->fetchColumn();
+
+        $sql = "
+            SELECT
+                al.id,
+                al.user_id,
+                al.action,
+                al.entity_type,
+                al.entity_id,
+                al.court_id,
+                al.section_id,
+                al.table_id,
+                al.description,
+                al.metadata,
+                al.ip_address,
+                al.created_at,
+                u.username AS actor_username,
+                s.full_name AS actor_name,
+                s.employee_code AS actor_employee_code,
+                c.court_code,
+                c.court_name,
+                sec.section_code,
+                sec.section_name,
+                sec.is_common AS section_is_common,
+                st.table_code,
+                st.table_name
+            FROM audit_logs al
+            LEFT JOIN users u ON u.id = al.user_id
+            LEFT JOIN staff s ON s.id = u.staff_id
+            LEFT JOIN courts c ON c.id = al.court_id
+            LEFT JOIN sections sec ON sec.id = al.section_id
+            LEFT JOIN section_tables st ON st.id = al.table_id
+            WHERE {$whereSql}
+            ORDER BY al.created_at DESC, al.id DESC
+            LIMIT :limit OFFSET :offset
+        ";
+
+        $stmt = $this->pdo->prepare($sql);
+        foreach ($params as $key => $value) {
+            $stmt->bindValue($key, $value, is_int($value) ? PDO::PARAM_INT : PDO::PARAM_STR);
+        }
+        $stmt->bindValue(':limit', $limit, PDO::PARAM_INT);
+        $stmt->bindValue(':offset', $offset, PDO::PARAM_INT);
+        $stmt->execute();
+
+        return [
+            'rows' => $stmt->fetchAll(),
+            'total' => $total,
+        ];
+    }
+
+    /**
+     * Fetch distinct actions recorded in audit_logs for filter dropdowns.
+     *
+     * @return array<int, string>
+     */
+    public function listDistinctAuditActions(): array
+    {
+        $stmt = $this->pdo->query('SELECT DISTINCT action FROM audit_logs ORDER BY action ASC');
+        return array_values(array_map('strval', $stmt->fetchAll(PDO::FETCH_COLUMN)));
+    }
+
+    /**
+     * Fetch distinct entity types recorded in audit_logs for filter dropdowns.
+     *
+     * @return array<int, string>
+     */
+    public function listDistinctAuditEntityTypes(): array
+    {
+        $stmt = $this->pdo->query('SELECT DISTINCT entity_type FROM audit_logs ORDER BY entity_type ASC');
+        return array_values(array_map('strval', $stmt->fetchAll(PDO::FETCH_COLUMN)));
+    }
+
+    /**
+     * Fetch paginated, filtered authentication history (never exposes secrets).
+     *
+     * @param array<string, mixed> $filters
+     * @return array{rows: array<int, array<string, mixed>>, total: int}
+     */
+    public function searchLoginHistory(array $filters, int $limit, int $offset): array
+    {
+        $where = ['1=1'];
+        $params = [];
+
+        if (!empty($filters['search'])) {
+            $where[] = '(lh.attempted_username ILIKE :search OR COALESCE(u.username, \'\') ILIKE :search OR COALESCE(s.full_name, \'\') ILIKE :search OR COALESCE(s.employee_code, \'\') ILIKE :search)';
+            $params[':search'] = '%' . $filters['search'] . '%';
+        }
+        if (!empty($filters['event_type'])) {
+            $where[] = 'lh.event_type = :event_type';
+            $params[':event_type'] = $filters['event_type'];
+        }
+        if (!empty($filters['status'])) {
+            $where[] = 'lh.status = :status';
+            $params[':status'] = $filters['status'];
+        }
+        if (!empty($filters['user_id'])) {
+            $where[] = 'lh.user_id = :user_id';
+            $params[':user_id'] = (int) $filters['user_id'];
+        }
+        if (!empty($filters['date_from'])) {
+            $where[] = "(lh.login_at AT TIME ZONE 'Asia/Kolkata')::date >= :date_from";
+            $params[':date_from'] = $filters['date_from'];
+        }
+        if (!empty($filters['date_to'])) {
+            $where[] = "(lh.login_at AT TIME ZONE 'Asia/Kolkata')::date <= :date_to";
+            $params[':date_to'] = $filters['date_to'];
+        }
+
+        $whereSql = implode(' AND ', $where);
+
+        $countSql = "
+            SELECT COUNT(*)
+            FROM login_history lh
+            LEFT JOIN users u ON u.id = lh.user_id
+            LEFT JOIN staff s ON s.id = u.staff_id
+            WHERE {$whereSql}
+        ";
+        $countStmt = $this->pdo->prepare($countSql);
+        $countStmt->execute($params);
+        $total = (int) $countStmt->fetchColumn();
+
+        $sql = "
+            SELECT
+                lh.id,
+                lh.user_id,
+                lh.attempted_username,
+                lh.event_type,
+                lh.login_at,
+                lh.logout_at,
+                lh.ip_address,
+                lh.user_agent,
+                lh.status,
+                lh.failure_reason,
+                u.username AS matched_username,
+                s.full_name,
+                s.employee_code
+            FROM login_history lh
+            LEFT JOIN users u ON u.id = lh.user_id
+            LEFT JOIN staff s ON s.id = u.staff_id
+            WHERE {$whereSql}
+            ORDER BY lh.login_at DESC, lh.id DESC
+            LIMIT :limit OFFSET :offset
+        ";
+
+        $stmt = $this->pdo->prepare($sql);
+        foreach ($params as $key => $value) {
+            $stmt->bindValue($key, $value, is_int($value) ? PDO::PARAM_INT : PDO::PARAM_STR);
+        }
+        $stmt->bindValue(':limit', $limit, PDO::PARAM_INT);
+        $stmt->bindValue(':offset', $offset, PDO::PARAM_INT);
+        $stmt->execute();
+
+        return [
+            'rows' => $stmt->fetchAll(),
+            'total' => $total,
+        ];
+    }
 }

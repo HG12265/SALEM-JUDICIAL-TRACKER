@@ -106,6 +106,24 @@ function jt_require_role(array $allowedRoles, string $basePath = '../'): array
 }
 
 /**
+ * Enforce strict Super Admin district-level authorisation for Phase 03 admin routes.
+ *
+ * @return array<string, mixed>
+ */
+function jt_require_super_admin(string $basePath = '../'): array
+{
+    $user = jt_require_role([AppConfig::ROLE_SUPER_ADMIN], $basePath);
+    if (!AccessControl::canAccessDistrict($user)) {
+        AccessControl::denyAccess(
+            'DISTRICT_PERMISSION_MISSING',
+            'District-level Super Admin authority is required to access administration modules.',
+            $basePath
+        );
+    }
+    return $user;
+}
+
+/**
  * Redirect already-authenticated staff away from login.php to their role landing page.
  */
 function jt_redirect_if_authenticated(string $basePath = ''): void

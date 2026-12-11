@@ -27,6 +27,38 @@ final class Auth
     }
 
     /**
+     * Generate a cryptographically random temporary password compliant with password policy.
+     */
+    public static function generateTemporaryPassword(int $length = 14): string
+    {
+        $len = max(AppConfig::PASSWORD_MIN_LENGTH, min(32, $length));
+        $upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+        $lower = 'abcdefghijkmnopqrstuvwxyz';
+        $digits = '23456789';
+        $special = '!@#$%^&*_-';
+        $all = $upper . $lower . $digits . $special;
+
+        $chars = [
+            $upper[random_int(0, strlen($upper) - 1)],
+            $lower[random_int(0, strlen($lower) - 1)],
+            $digits[random_int(0, strlen($digits) - 1)],
+            $special[random_int(0, strlen($special) - 1)],
+        ];
+
+        for ($i = 4; $i < $len; $i++) {
+            $chars[] = $all[random_int(0, strlen($all) - 1)];
+        }
+
+        // Cryptographically unbiased Fisher-Yates shuffle
+        for ($i = count($chars) - 1; $i > 0; $i--) {
+            $j = random_int(0, $i);
+            [$chars[$i], $chars[$j]] = [$chars[$j], $chars[$i]];
+        }
+
+        return implode('', $chars);
+    }
+
+    /**
      * Validate password strength against institutional security policy.
      *
      * @return array<int, string> List of validation error messages (empty when valid).
@@ -333,6 +365,7 @@ final class Auth
             'court_id' => $fullContext['court_id'] !== null ? (int) $fullContext['court_id'] : null,
             'section_id' => $fullContext['section_id'] !== null ? (int) $fullContext['section_id'] : null,
             'table_id' => $fullContext['table_id'] !== null ? (int) $fullContext['table_id'] : null,
+            'session_version' => (int) ($fullContext['session_version'] ?? 1),
             'login_history_id' => $loginHistoryId,
             'authenticated_at' => $now,
             'last_activity_at' => $now,
@@ -399,12 +432,13 @@ final class Auth
             return null;
         }
 
-        // Prevent privilege drift if assignment role or scope changed in DB
+        // Prevent privilege drift or stale sessions after password reset/transfer
         if (
             (string) $freshContext['role_code'] !== (string) ($sessionAuth['role_code'] ?? '')
             || ($freshContext['court_id'] !== null ? (int) $freshContext['court_id'] : null) !== ($sessionAuth['court_id'] ?? null)
             || ($freshContext['section_id'] !== null ? (int) $freshContext['section_id'] : null) !== ($sessionAuth['section_id'] ?? null)
             || ($freshContext['table_id'] !== null ? (int) $freshContext['table_id'] : null) !== ($sessionAuth['table_id'] ?? null)
+            || (isset($sessionAuth['session_version']) && (int) ($freshContext['session_version'] ?? 1) !== (int) $sessionAuth['session_version'])
         ) {
             $auditRepo->recordLoginEvent(
                 (int) $sessionAuth['user_id'],
@@ -413,7 +447,7 @@ final class Auth
                 'FAILURE',
                 $ip,
                 $ua,
-                'ASSIGNMENT_SCOPE_CHANGED'
+                'ASSIGNMENT_OR_SESSION_INVALIDATED'
             );
             Session::destroy();
             return null;
@@ -481,7 +515,7 @@ final class Auth
         }
 
         try {
-            $userRepo->updatePasswordHash((int) $userContext['user_id'], $newHash, true);
+            $newSessionVersion = $userRepo->updatePasswordHash((int) $userContext['user_id'], $newHash, true);
 
             $auditRepo->recordLoginEvent(
                 (int) $userContext['user_id'],
@@ -520,6 +554,10 @@ final class Auth
             ];
         }
 
+        if (isset($_SESSION['auth']) && is_array($_SESSION['auth'])) {
+            $_SESSION['auth']['session_version'] = $newSessionVersion;
+        }
+        AccessControl::clearCache();
         Session::regenerate();
         Csrf::rotate();
 

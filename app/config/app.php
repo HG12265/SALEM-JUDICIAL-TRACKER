@@ -43,6 +43,104 @@ final class AppConfig
 
     public const PASSWORD_MIN_LENGTH = 12;
     public const PASSWORD_MAX_LENGTH = 128;
+    public const PLANNED_COURTS_COUNT = 33;
+
+    /**
+     * Confirmed court-specific section types (excludes district-level COMMON_FILING).
+     *
+     * @return array<string, string>
+     */
+    public static function courtSectionTypes(): array
+    {
+        return [
+            'SEALING' => 'Sealing Section',
+            'SCRUTINY' => 'Scrutiny (Sheristadar) Section',
+            'BENCH_CLERK' => 'Bench Clerk Section',
+            'COPY' => 'Copy Section',
+            'STENO' => 'Steno Section',
+            'MISCELLANEOUS' => 'Miscellaneous Section',
+            'RECORD_SECTION' => 'Record Section',
+            'STORE_ROOM' => 'Store Room',
+        ];
+    }
+
+    /**
+     * All section type labels including the shared district Common Filing Section.
+     *
+     * @return array<string, string>
+     */
+    public static function allSectionTypes(): array
+    {
+        return ['COMMON_FILING' => 'Common Filing Section'] + self::courtSectionTypes();
+    }
+
+    /**
+     * Organisational classifications for Steno sections (informational only in Phase 03).
+     *
+     * @return array<string, string>
+     */
+    public static function stenoClassifications(): array
+    {
+        return [
+            'CIVIL_JUDGEMENT' => 'Civil – Judgement',
+            'CRIME_QUESTIONING_JUDGEMENT' => 'Crime – Questioning / Judgement',
+        ];
+    }
+
+    /**
+     * Foundational organisational scope descriptions per role code.
+     *
+     * @return array<string, string>
+     */
+    public static function roleScopes(): array
+    {
+        return [
+            self::ROLE_SUPER_ADMIN => 'District-wide (All 33 Courts & Common Filing Section)',
+            self::ROLE_COURT_ADMIN => 'Single Assigned Court (Court-level only)',
+            self::ROLE_SECTION_STAFF => 'Single Assigned Court & Section',
+            self::ROLE_TABLE_STAFF => 'Single Assigned Court, Section & Physical Work Table',
+            self::ROLE_COMMON_FILING_STAFF => 'District Common Filing Section (Optional Work Table)',
+        ];
+    }
+
+    /**
+     * Foundational permissions locked to roles to prevent boundary bypass.
+     *
+     * @return array<string, array<int, string>>
+     */
+    public static function foundationalRolePermissions(): array
+    {
+        return [
+            self::ROLE_SUPER_ADMIN => [
+                self::PERM_AUTH_ACCESS_PORTAL,
+                self::PERM_DISTRICT_VIEW_OVERVIEW,
+                self::PERM_OWN_PASSWORD_MANAGE,
+            ],
+            self::ROLE_COURT_ADMIN => [
+                self::PERM_AUTH_ACCESS_PORTAL,
+                self::PERM_COURT_VIEW_ASSIGNED,
+                self::PERM_OWN_PASSWORD_MANAGE,
+            ],
+            self::ROLE_SECTION_STAFF => [
+                self::PERM_AUTH_ACCESS_PORTAL,
+                self::PERM_COURT_VIEW_ASSIGNED,
+                self::PERM_SECTION_VIEW_ASSIGNED,
+                self::PERM_OWN_PASSWORD_MANAGE,
+            ],
+            self::ROLE_TABLE_STAFF => [
+                self::PERM_AUTH_ACCESS_PORTAL,
+                self::PERM_COURT_VIEW_ASSIGNED,
+                self::PERM_SECTION_VIEW_ASSIGNED,
+                self::PERM_TABLE_VIEW_ASSIGNED,
+                self::PERM_OWN_PASSWORD_MANAGE,
+            ],
+            self::ROLE_COMMON_FILING_STAFF => [
+                self::PERM_AUTH_ACCESS_PORTAL,
+                self::PERM_COMMON_FILING_ACCESS,
+                self::PERM_OWN_PASSWORD_MANAGE,
+            ],
+        ];
+    }
 
     /**
      * Map canonical role codes to protected role landing routes (relative to public root).

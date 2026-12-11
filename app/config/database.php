@@ -73,4 +73,46 @@ final class Database
     {
         self::$connection = $pdo;
     }
+
+    /**
+     * Start a root transaction or a PostgreSQL SAVEPOINT if already inside a transaction.
+     */
+    public static function beginTransactionOrSavepoint(PDO $pdo): ?string
+    {
+        static $depth = 0;
+        if (!$pdo->inTransaction()) {
+            $pdo->beginTransaction();
+            return null;
+        }
+        $depth++;
+        $sp = 'jt_sp_' . $depth;
+        $pdo->exec('SAVEPOINT ' . $sp);
+        return $sp;
+    }
+
+    public static function commitOrReleaseSavepoint(PDO $pdo, ?string $savepoint): void
+    {
+        if ($savepoint === null) {
+            if ($pdo->inTransaction()) {
+                $pdo->commit();
+            }
+            return;
+        }
+        if ($pdo->inTransaction()) {
+            $pdo->exec('RELEASE SAVEPOINT ' . $savepoint);
+        }
+    }
+
+    public static function rollbackOrRestoreSavepoint(PDO $pdo, ?string $savepoint): void
+    {
+        if (!$pdo->inTransaction()) {
+            return;
+        }
+        if ($savepoint === null) {
+            $pdo->rollBack();
+            return;
+        }
+        $pdo->exec('ROLLBACK TO SAVEPOINT ' . $savepoint);
+        $pdo->exec('RELEASE SAVEPOINT ' . $savepoint);
+    }
 }

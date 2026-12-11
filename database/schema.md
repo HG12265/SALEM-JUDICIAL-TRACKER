@@ -1,24 +1,24 @@
-# JUDICIAL TRACK — PostgreSQL Database Schema (Phase 02)
+# JUDICIAL TRACK — PostgreSQL Database Schema (Phase 03)
 
 Central database name: `judicial_track`  
-Timestamps: Stored as `TIMESTAMPTZ` (timezone-aware instants).
+Timestamps: Stored as `TIMESTAMPTZ` (timezone-aware instants; displayed in `Asia/Kolkata`).
 
 ## Organisational Hierarchy Model
 
 1. **`courts`** — Judicial courts under Salem District Judiciary (supports 33+ configurable courts; unique `court_code`).
 2. **`sections`** — Organisational sections:
-   - Court-specific sections (`is_common = FALSE`, `court_id IS NOT NULL`, `section_type` in `SEALING`, `SCRUTINY`, `BENCH_CLERK`, `COPY`, `STENO`, `MISCELLANEOUS`, `RECORD_SECTION`, `STORE_ROOM`).
+   - Court-specific sections (`is_common = FALSE`, `court_id IS NOT NULL`, `section_type` in `SEALING`, `SCRUTINY`, `BENCH_CLERK`, `COPY`, `STENO`, `MISCELLANEOUS`, `RECORD_SECTION`, `STORE_ROOM`; optional `steno_classification` in `CIVIL_JUDGEMENT`, `CRIME_QUESTIONING_JUDGEMENT` when `section_type = 'STENO'`).
    - One shared District-level Common Filing Section (`is_common = TRUE`, `court_id IS NULL`, `section_type = 'COMMON_FILING'`), enforced by `chk_sections_common_vs_court` and partial unique index `uq_sections_single_common_filing`.
 3. **`section_tables`** — Physical work tables inside any section (`section_id` FK; `table_code` unique per parent section).
 
 ## Staff, Accounts, RBAC & Assignments
 
 4. **`staff`** — Personnel records (`employee_code` unique case-insensitively, `full_name`, `designation`, optional `email`/`phone`, `is_active`).
-5. **`users`** — Individual login accounts (`staff_id` unique 1-to-1 FK, normalised lowercase `username`, Argon2id `password_hash`, `must_change_password`, `last_login_at`).
+5. **`users`** — Individual login accounts (`staff_id` unique 1-to-1 FK, normalised lowercase `username`, Argon2id `password_hash`, `must_change_password`, `session_version` for immediate session invalidation, `last_login_at`).
 6. **`roles`** — Canonical roles (`SUPER_ADMIN`, `COURT_ADMIN`, `SECTION_STAFF`, `TABLE_STAFF`, `COMMON_FILING_STAFF`).
 7. **`permissions`** & **`role_permissions`** — Least-privilege permission definitions mapped to roles.
-8. **`user_assignments`** — Organisational role scope binding (`user_id`, `role_id`, `court_id`, `section_id`, `table_id`, `is_active`, `assigned_at`, `assigned_by`, `ended_at`).
-   - Enforced at the database layer via `trg_validate_user_assignment` (`BEFORE INSERT OR UPDATE`) so invalid role/court/section/table combinations are always rejected.
+8. **`user_assignments`** — Organisational role scope binding (`user_id`, `role_id`, `court_id`, `section_id`, `table_id`, `is_active`, `effective_date`, `assignment_reason`, `assigned_at`, `assigned_by`, `ended_at`, `ended_by`, `transfer_from_assignment_id`).
+   - Enforced at the database layer via `trg_validate_user_assignment` (`BEFORE INSERT OR UPDATE`) and `trg_protect_final_super_admin_*` (`AFTER UPDATE OR DELETE`) so invalid role/court/section/table combinations and removal of the final active Super Admin are always rejected.
 
 ## Security & Audit Tables
 

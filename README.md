@@ -9,6 +9,7 @@
 
 - **Phase 01 (Completed):** Institutional homepage, design system, reusable header/footer, local SVG assets, and responsive navigation.
 - **Phase 02 (Completed):** PostgreSQL database foundation (`judicial_track`), versioned SQL migrations, secure PDO connection, Argon2id staff authentication, cross-session login rate limiting, hierarchical RBAC, secure sessions, CSRF protection, Super Admin CLI bootstrap, password change workflow, and minimal protected role landing pages.
+- **Phase 03 (Completed):** Complete Super Admin Dashboard (`Administration Overview`), collapsible dark navy sidebar & topbar, Court Management & Court Detail, Court-Specific Section Management (including informational Steno classifications), District Common Filing Section Management, Physical Work Table Management with dependent dropdowns, Employee & Individual User Account Management (including administrator-assisted password reset with immediate session invalidation), Roles & Permissions matrix, Transactional Staff Assignments & Transfers with full history preservation, Expandable Organisation Hierarchy Tree, Read-only Administrative Activity Logs, and Authentication/Login History.
 
 ## Finalised Technology Stack
 
@@ -37,24 +38,35 @@ SALEM-JUDICIAL-TRACKER/
 │   │   ├── AccessControl.php
 │   │   ├── Auth.php
 │   │   ├── Csrf.php
-│   │   └── Session.php
+│   │   ├── Pagination.php
+│   │   ├── Session.php
+│   │   └── Validator.php
 │   ├── middleware/
 │   │   └── auth_guard.php
 │   ├── models/
 │   │   ├── AuditRepository.php
+│   │   ├── OrganisationRepository.php
+│   │   ├── StaffAdminRepository.php
 │   │   └── UserRepository.php
 │   └── views/
-│       └── role_landing.php
+│       ├── role_landing.php
+│       └── partials/
+│           ├── org_tree.php
+│           └── pagination.php
 ├── database/
 │   ├── init_database.sql
 │   ├── schema.md
 │   ├── migrations/
 │   │   ├── 001_initial_schema.sql
 │   │   ├── 002_seed_roles_permissions.sql
-│   │   └── 003_triggers_and_indexes.sql
+│   │   ├── 003_triggers_and_indexes.sql
+│   │   ├── 004_phase03_org_enhancements.sql
+│   │   └── 005_immediate_super_admin_trigger.sql
 │   └── seeds/
 │       └── dev_fixtures.php
 ├── includes/
+│   ├── admin_header.php
+│   ├── admin_footer.php
 │   ├── header.php
 │   └── footer.php
 ├── public/
@@ -62,6 +74,22 @@ SALEM-JUDICIAL-TRACKER/
 │   ├── login.php
 │   ├── logout.php
 │   ├── change-password.php
+│   ├── admin/
+│   │   ├── assignments.php
+│   │   ├── audit-logs.php
+│   │   ├── common-filing.php
+│   │   ├── court-detail.php
+│   │   ├── courts.php
+│   │   ├── employee-profile.php
+│   │   ├── employees.php
+│   │   ├── hierarchy.php
+│   │   ├── login-history.php
+│   │   ├── profile.php
+│   │   ├── roles.php
+│   │   ├── sections.php
+│   │   ├── user-detail.php
+│   │   ├── users.php
+│   │   └── work-tables.php
 │   ├── dashboard/
 │   │   ├── super-admin.php
 │   │   ├── court-admin.php
@@ -74,7 +102,9 @@ SALEM-JUDICIAL-TRACKER/
 │   └── create_super_admin.php
 ├── tests/
 │   ├── run_static_and_unit_tests.php
-│   └── run_integration_tests.php
+│   ├── run_integration_tests.php
+│   ├── run_phase03_tests.php
+│   └── run_phase03_render_and_security_tests.php
 ├── .env.example
 ├── .gitignore
 └── README.md
@@ -112,6 +142,8 @@ Migrations tracked in `schema_migrations`:
 1. `001_initial_schema.sql` — Tables, primary/foreign keys, unique/check constraints.
 2. `002_seed_roles_permissions.sql` — Five roles, least-privilege permissions, single shared Common Filing Section (`CFS-01`).
 3. `003_triggers_and_indexes.sql` — Cross-record organisational assignment validation trigger, append-only `audit_logs` immutability trigger, `updated_at` triggers, and operational indexes.
+4. `004_phase03_org_enhancements.sql` — Steno organisational classification column, `users.session_version` for immediate session invalidation, assignment effective dates/reasons/transfer lineage, and operational indexes.
+5. `005_immediate_super_admin_trigger.sql` — Statement-level PostgreSQL trigger preventing removal or deactivation of the final active Super Admin account.
 
 ### 4. Bootstrap the Initial Super Admin Account (CLI Only)
 
@@ -183,10 +215,12 @@ php tests/run_static_and_unit_tests.php
 
 ```powershell
 php tests/run_integration_tests.php
+php tests/run_phase03_tests.php
+php tests/run_phase03_render_and_security_tests.php
 ```
 
-## Known Limitations (Phase 02 Scope)
+## Known Limitations (Phase 03 Scope)
 
-- Role landing pages (`public/dashboard/*.php`) are intentionally minimal authenticated verification screens; operational dashboards and all 9 functional case/document/QR modules are deferred to Phase 03+.
+- Non-Super-Admin role landing pages (`public/dashboard/court-admin.php`, `section-staff.php`, `table-staff.php`, `common-filing.php`) remain minimal Phase 02 authenticated verification screens; operational dashboards and all 9 functional case/document/QR/file-movement modules are deferred to Phase 04+.
 - Production deployments must run behind HTTPS with `SESSION_SECURE_COOKIE=true` and `APP_ENV=production` configured in `.env`.
 - Local execution of PostgreSQL migrations and live DB integration tests requires creating the `judicial_track` database and configuring `.env` with valid database credentials.
