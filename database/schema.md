@@ -1,4 +1,4 @@
-# JUDICIAL TRACK — PostgreSQL Database Schema (Phase 03)
+# JUDICIAL TRACK — PostgreSQL Database Schema (Phase 05)
 
 Central database name: `judicial_track`  
 Timestamps: Stored as `TIMESTAMPTZ` (timezone-aware instants; displayed in `Asia/Kolkata`).
@@ -26,3 +26,14 @@ Timestamps: Stored as `TIMESTAMPTZ` (timezone-aware instants; displayed in `Asia
 10. **`audit_logs`** — Append-only audit trail (`JSONB` metadata, organisational scope FKs). Database trigger `trg_audit_logs_immutable` blocks all `UPDATE` and `DELETE` operations.
 11. **`auth_rate_limits`** — Cross-session PostgreSQL sliding-window failure counters and temporary cooldown timestamps (`IP`, `USER_IP`, `USERNAME`). Never applies permanent lockout.
 12. **`schema_migrations`** — Tracks executed SQL migration filenames and SHA-256 checksums for idempotent re-runs.
+
+## Phase 05 Case Registration, Bundle QR & Initial Workflow Tables
+
+13. **`case_categories` & `case_types`** — Configurable district case classifications, default party role lists (`party_roles_json`), and `requires_two_parties` policy flags.
+14. **`case_number_policies` & `case_number_sequences`** — Configurable `TEMPORARY` (district-wide) and `PERMANENT` (global, per-court, per-type, or court+type) `AUTO_SEQUENCE` vs `MANUAL_ENTRY` policies, backed by transaction-safe upscaled sequence rows.
+15. **`cases`** — Immutable `internal_case_reference` (`JT-CASE-YYYY-...`), unique `temporary_case_number`, nullable `permanent_case_number`, separate `case_status` (`ACTIVE_PENDING`, etc.) vs `registration_stage` (`REGISTERED` -> `AWAITING_SEALING` -> `SEALING_COMPLETED` -> `AWAITING_SCRUTINY` -> `SCRUTINY_IN_PROGRESS` / `DEFICIENCIES_IDENTIFIED` -> `SCRUTINY_VERIFIED` -> `PERMANENT_NUMBER_ASSIGNED` -> `INITIAL_REGISTRATION_COMPLETE`), `original_assigned_court_id`, `current_responsible_court_id`, `idempotency_key`, and per-court uniqueness index `uq_cases_perm_court_type_year`.
+16. **`case_parties`** — Configurable party roles and names linked to `cases` (without unnecessary Aadhaar/financial personal data).
+17. **`case_bundles`** — Primary physical case bundle per case (`bundle_reference`, cryptographically random opaque `qr_token`, `custody_status`, `current_court_id`, `current_section_id`, `current_table_id`, `current_custodian_user_id`), validated by `trg_validate_bundle_custody`.
+18. **`case_number_history`** — Append-only historical log of temporary and permanent case number assignments (`trg_case_number_history_immutable`).
+19. **`bundle_movements` & `bundle_movement_events`** — Reusable custody movement engine (`DISPATCHED`, `RECEIVED`, `EXCEPTION_PENDING_REVIEW`) enforcing at most one unresolved movement per bundle (`uq_bundle_movements_single_active`) and append-only event logs (`trg_bundle_movement_events_immutable`).
+20. **`bundle_sealing_records` & `case_scrutiny_records`** — Physical sealing confirmations and preserved chronological manual scrutiny findings / deficiencies.

@@ -118,6 +118,29 @@ $navGroups = [
         ],
     ],
     [
+        'heading' => 'CASE OVERSIGHT & CONFIG',
+        'items' => [
+            [
+                'key' => 'case-config',
+                'label' => 'Case Types & Numbering',
+                'href' => $basePath . 'admin/case-config.php',
+                'icon' => '<path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
+            ],
+            [
+                'key' => 'case-register',
+                'label' => 'District Case Register',
+                'href' => $basePath . 'cases/index.php',
+                'icon' => '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>',
+            ],
+            [
+                'key' => 'case-lookup',
+                'label' => 'QR Lookup',
+                'href' => $basePath . 'cases/lookup.php',
+                'icon' => '<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3z"/><path d="M20 14v7h-7"/>',
+            ],
+        ],
+    ],
+    [
         'heading' => 'MONITORING',
         'items' => [
             [
@@ -146,6 +169,7 @@ $navGroups = [
     <link rel="icon" type="image/svg+xml" href="<?php echo jt_escape($basePath); ?>assets/images/courthouse-mark.svg">
     <link rel="stylesheet" href="<?php echo jt_escape($basePath); ?>assets/css/main.css">
     <link rel="stylesheet" href="<?php echo jt_escape($basePath); ?>assets/css/admin.css">
+    <link rel="stylesheet" href="<?php echo jt_escape($basePath); ?>assets/css/workspace.css">
 </head>
 <body class="admin-body">
     <a class="skip-link" href="#admin-main-content">Skip to main content</a>

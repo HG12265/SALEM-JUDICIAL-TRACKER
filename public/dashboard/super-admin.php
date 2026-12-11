@@ -12,6 +12,7 @@ use JudicialTrack\Config\Database;
 use JudicialTrack\Core\Validator;
 use JudicialTrack\Middleware;
 use JudicialTrack\Models\AuditRepository;
+use JudicialTrack\Models\CaseWorkflowRepository;
 use JudicialTrack\Models\OrganisationRepository;
 
 $user = Middleware\jt_require_super_admin('../');
@@ -19,11 +20,13 @@ $user = Middleware\jt_require_super_admin('../');
 $pdo = Database::getConnection();
 $orgRepo = new OrganisationRepository($pdo);
 $auditRepo = new AuditRepository($pdo);
+$wfRepo = new CaseWorkflowRepository($pdo);
 
 $summary = $orgRepo->getDashboardSummary();
 $orgTree = $orgRepo->getOrganisationTree();
 $recentUnits = $orgRepo->getRecentOrganisationalUnits(6);
 $recentActivity = $auditRepo->searchAuditLogs([], 8, 0)['rows'];
+$caseCounters = $wfRepo->getRoleCaseCounters($user);
 
 $pageTitle = 'Administration Overview — JUDICIAL TRACK';
 $activeNav = 'dashboard';
@@ -168,6 +171,45 @@ require __DIR__ . '/../../includes/admin_header.php';
         $treeDefaultExpanded = false;
         require __DIR__ . '/../../app/views/partials/org_tree.php';
         ?>
+    </div>
+</section>
+
+<!-- District Case Registration & Initial Workflow Oversight (Phase 05) -->
+<section class="panel" aria-labelledby="sa-case-workflow-heading">
+    <div class="panel__header">
+        <div>
+            <h2 class="panel__title" id="sa-case-workflow-heading">Initial Case Registration &amp; Custody Oversight</h2>
+            <p class="panel__subtitle">Live database counters across Common Filing intake, Sealing, Scrutiny, and initial Bench Clerk custody</p>
+        </div>
+        <div class="org-tree__controls">
+            <a class="btn btn--outline btn--xs" href="../admin/case-config.php">Case Types &amp; Numbering</a>
+            <a class="btn btn--outline btn--xs" href="../cases/lookup.php">QR Lookup</a>
+            <a class="btn btn--primary btn--xs" href="../cases/index.php">District Case Register</a>
+        </div>
+    </div>
+    <div class="panel__body">
+        <div class="stat-grid stat-grid--4">
+            <article class="stat-card">
+                <div class="stat-card__top"><span class="stat-card__label">Registered Cases</span></div>
+                <div class="stat-card__value"><?php echo (int) $caseCounters['registered_cases']; ?></div>
+                <div class="stat-card__meta">Total active &amp; registered filings</div>
+            </article>
+            <article class="stat-card">
+                <div class="stat-card__top"><span class="stat-card__label">Awaiting Sealing</span></div>
+                <div class="stat-card__value"><?php echo (int) $caseCounters['awaiting_sealing']; ?></div>
+                <div class="stat-card__meta">At Common Filing / Sealing stage</div>
+            </article>
+            <article class="stat-card">
+                <div class="stat-card__top"><span class="stat-card__label">Awaiting Scrutiny</span></div>
+                <div class="stat-card__value"><?php echo (int) $caseCounters['awaiting_scrutiny']; ?></div>
+                <div class="stat-card__meta">In Scrutiny / Verification queue</div>
+            </article>
+            <article class="stat-card stat-card--gold">
+                <div class="stat-card__top"><span class="stat-card__label">Initial Registration Complete</span></div>
+                <div class="stat-card__value"><?php echo (int) $caseCounters['registration_complete']; ?></div>
+                <div class="stat-card__meta">Received into Bench Clerk custody</div>
+            </article>
+        </div>
     </div>
 </section>
 

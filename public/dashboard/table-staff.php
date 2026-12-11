@@ -12,6 +12,7 @@ use JudicialTrack\Config\Database;
 use JudicialTrack\Core\AccessControl;
 use JudicialTrack\Core\Validator;
 use JudicialTrack\Middleware;
+use JudicialTrack\Models\CaseWorkflowRepository;
 use JudicialTrack\Models\WorkspaceRepository;
 
 $user = Middleware\jt_require_table_staff('../');
@@ -21,6 +22,7 @@ $assignedTableId = (int) $user['table_id'];
 
 $pdo = Database::getConnection();
 $wsRepo = new WorkspaceRepository($pdo);
+$wfRepo = new CaseWorkflowRepository($pdo);
 $tableCtx = $wsRepo->getTableWorkspaceOverview($assignedCourtId, $assignedSectionId, $assignedTableId);
 
 if ($tableCtx === null) {
@@ -29,6 +31,7 @@ if ($tableCtx === null) {
 
 $sectionTypeLabels = AppConfig::courtSectionTypes();
 $secType = (string) $tableCtx['section_type'];
+$caseCounters = $wfRepo->getRoleCaseCounters($user);
 
 $pageTitle = 'Table Staff Workspace — JUDICIAL TRACK';
 $activeNav = 'dashboard';
@@ -109,35 +112,84 @@ require __DIR__ . '/../../includes/workspace_header.php';
     </div>
 </section>
 
-<!-- Future Operational Workspace Preparation (Phase 05+) -->
-<section class="panel" aria-labelledby="ts-future-heading">
-    <div class="panel__header">
-        <div>
-            <h2 class="panel__title" id="ts-future-heading">Operational Modules (Scheduled for Subsequent Phases)</h2>
-            <p class="panel__subtitle">This workspace foundation will host physical case bundle and document tracking tools once case modules are enabled.</p>
+<?php if (in_array($secType, ['SEALING', 'SCRUTINY', 'BENCH_CLERK'], true)) :
+    $queueHref = match ($secType) {
+        'SEALING' => '../workflow/sealing.php',
+        'SCRUTINY' => '../workflow/scrutiny.php',
+        'BENCH_CLERK' => '../workflow/bench-clerk.php',
+    };
+    $queueLabel = match ($secType) {
+        'SEALING' => 'Bundles in Custody',
+        'SCRUTINY' => 'Pending Scrutiny',
+        'BENCH_CLERK' => 'Assigned Case Bundles',
+    };
+    ?>
+    <section class="panel" aria-labelledby="ts-wf-heading">
+        <div class="panel__header">
+            <div>
+                <h2 class="panel__title" id="ts-wf-heading">Work Table Bundle Operations</h2>
+                <p class="panel__subtitle">Live physical custody and transfer counters strictly scoped to <?php echo jt_escape((string) $tableCtx['table_name']); ?></p>
+            </div>
+            <div class="org-tree__controls">
+                <a class="btn btn--outline btn--xs" href="../movements/incoming.php">Incoming Bundles</a>
+                <a class="btn btn--primary btn--xs" href="<?php echo jt_escape($queueHref); ?>"><?php echo jt_escape($queueLabel); ?></a>
+                <?php if ($secType !== 'BENCH_CLERK') : ?>
+                    <a class="btn btn--outline btn--xs" href="../movements/outgoing.php">Outgoing Dispatch</a>
+                <?php endif; ?>
+                <a class="btn btn--outline btn--xs" href="../cases/lookup.php">QR Lookup</a>
+            </div>
         </div>
-        <span class="badge badge--navy">Phase 04 Workspace Foundation</span>
-    </div>
-    <div class="panel__body">
-        <div class="future-modules-grid">
-            <div class="future-module-tile">
-                <div class="future-module-tile__title">Assigned Case Bundles</div>
-                <p class="future-module-tile__note">Bundles currently held in custody at this physical work table.</p>
-            </div>
-            <div class="future-module-tile">
-                <div class="future-module-tile__title">Incoming Files &amp; Receipt</div>
-                <p class="future-module-tile__note">Pending inward files awaiting physical custody acknowledgement.</p>
-            </div>
-            <div class="future-module-tile">
-                <div class="future-module-tile__title">QR Scanning &amp; Verification</div>
-                <p class="future-module-tile__note">Bundle QR and individual document QR verification on handoff.</p>
-            </div>
-            <div class="future-module-tile">
-                <div class="future-module-tile__title">Dispatch &amp; Return Tracking</div>
-                <p class="future-module-tile__note">Accountable outgoing movements, returns, and pending acknowledgements.</p>
+        <div class="panel__body">
+            <div class="stat-grid">
+                <article class="stat-card stat-card--gold">
+                    <div class="stat-card__top"><span class="stat-card__label">Pending Incoming</span></div>
+                    <div class="stat-card__value"><?php echo (int) $caseCounters['pending_incoming']; ?></div>
+                    <div class="stat-card__meta">Dispatched to your section or table</div>
+                </article>
+                <article class="stat-card">
+                    <div class="stat-card__top"><span class="stat-card__label">Bundles in Table Custody</span></div>
+                    <div class="stat-card__value"><?php echo (int) $caseCounters['in_custody']; ?></div>
+                    <div class="stat-card__meta">Currently acknowledged at this table</div>
+                </article>
+                <article class="stat-card">
+                    <div class="stat-card__top"><span class="stat-card__label">Pending Outgoing Acknowledgements</span></div>
+                    <div class="stat-card__value"><?php echo (int) $caseCounters['pending_outgoing']; ?></div>
+                    <div class="stat-card__meta">In transit awaiting next section receipt</div>
+                </article>
             </div>
         </div>
-    </div>
-</section>
+    </section>
+<?php else : ?>
+    <!-- Future Operational Workspace Preparation (Subsequent Phases) -->
+    <section class="panel" aria-labelledby="ts-future-heading">
+        <div class="panel__header">
+            <div>
+                <h2 class="panel__title" id="ts-future-heading">Operational Modules (Scheduled for Subsequent Phases)</h2>
+                <p class="panel__subtitle">Workflow operations for <?php echo jt_escape($sectionTypeLabels[$secType] ?? $secType); ?> work tables will be activated in subsequent phases.</p>
+            </div>
+            <span class="badge badge--navy">Phase 04 Workspace Foundation</span>
+        </div>
+        <div class="panel__body">
+            <div class="future-modules-grid">
+                <div class="future-module-tile">
+                    <div class="future-module-tile__title">Assigned Case Bundles</div>
+                    <p class="future-module-tile__note">Bundles currently held in custody at this physical work table.</p>
+                </div>
+                <div class="future-module-tile">
+                    <div class="future-module-tile__title">Incoming Files &amp; Receipt</div>
+                    <p class="future-module-tile__note">Pending inward files awaiting physical custody acknowledgement.</p>
+                </div>
+                <div class="future-module-tile">
+                    <div class="future-module-tile__title">QR Scanning &amp; Verification</div>
+                    <p class="future-module-tile__note">Bundle QR and individual document QR verification on handoff.</p>
+                </div>
+                <div class="future-module-tile">
+                    <div class="future-module-tile__title">Dispatch &amp; Return Tracking</div>
+                    <p class="future-module-tile__note">Accountable outgoing movements, returns, and pending acknowledgements.</p>
+                </div>
+            </div>
+        </div>
+    </section>
+<?php endif; ?>
 <?php
 require __DIR__ . '/../../includes/workspace_footer.php';

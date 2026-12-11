@@ -225,6 +225,36 @@ function jt_require_workspace_user(string $basePath = '../'): array
 }
 
 /**
+ * Require a specific section_type for section-scoped workflow endpoints (SEALING, SCRUTINY, BENCH_CLERK).
+ *
+ * @param array<int, string> $allowedSectionTypes
+ * @return array<string, mixed>
+ */
+function jt_require_section_workflow_user(array $allowedSectionTypes, string $requiredPermission, string $basePath = '../'): array
+{
+    $user = jt_require_role([AppConfig::ROLE_SECTION_STAFF, AppConfig::ROLE_TABLE_STAFF], $basePath);
+    $secType = (string) ($user['section_type'] ?? '');
+
+    if (!in_array($secType, $allowedSectionTypes, true)) {
+        AccessControl::denyAccess(
+            'SECTION_TYPE_UNAUTHORIZED',
+            'Your assigned section type does not permit access to this workflow module.',
+            $basePath
+        );
+    }
+
+    if (!AccessControl::hasPermission($requiredPermission, $user)) {
+        AccessControl::denyAccess(
+            'MISSING_WORKFLOW_PERMISSION',
+            'You do not have the required action permission for this workflow operation.',
+            $basePath
+        );
+    }
+
+    return $user;
+}
+
+/**
  * Redirect already-authenticated staff away from login.php to their role landing page.
  */
 function jt_redirect_if_authenticated(string $basePath = ''): void

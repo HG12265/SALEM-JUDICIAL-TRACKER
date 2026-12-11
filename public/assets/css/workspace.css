@@ -90,3 +90,354 @@
         grid-template-columns: 1fr;
     }
 }
+
+/* ==========================================================================
+   Phase 05 — Case Registration, Workflow Cards, Timeline & Printable QR Labels
+   ========================================================================== */
+
+.content-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.25rem;
+    margin-bottom: 1.25rem;
+}
+
+.form-grid-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.9rem;
+}
+
+.form-grid-3 {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.9rem;
+}
+
+.stack-form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+}
+
+.form-check-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+}
+
+.panel-inset {
+    background: #F8FAFC;
+    border: 1px solid var(--jt-border, #E2E8F0);
+    border-radius: 8px;
+    padding: 1rem;
+}
+
+.panel-inset__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 0.75rem;
+    flex-wrap: wrap;
+}
+
+.panel-inset__title {
+    margin: 0;
+    font-size: 0.95rem;
+    font-weight: 700;
+    color: var(--jt-navy, #0B1F3A);
+}
+
+.panel-inset__sub {
+    margin: 0.15rem 0 0;
+    font-size: 0.8rem;
+    color: var(--jt-text-muted, #64748B);
+}
+
+.party-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 0.7rem;
+}
+
+.party-row {
+    display: flex;
+    align-items: flex-end;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+}
+
+.party-row > .form-group {
+    flex: 1 1 180px;
+    margin-bottom: 0;
+}
+
+.party-row__actions {
+    padding-bottom: 0.15rem;
+}
+
+.party-chip-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 0.35rem;
+}
+
+.party-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    background: #F1F5F9;
+    border: 1px solid #CBD5E1;
+    border-radius: 6px;
+    padding: 0.3rem 0.65rem;
+    font-size: 0.84rem;
+    color: #1E293B;
+}
+
+.incoming-list {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.incoming-card {
+    border: 1px solid #E2E8F0;
+    border-radius: 8px;
+    padding: 1rem;
+    background: #FFFFFF;
+}
+
+.incoming-card__head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+}
+
+.action-card-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+}
+
+.action-card {
+    background: #F8FAFC;
+    border: 1px solid #E2E8F0;
+    border-radius: 8px;
+    padding: 0.9rem;
+}
+
+.action-card__title {
+    margin: 0 0 0.25rem;
+    font-size: 0.95rem;
+    font-weight: 700;
+    color: #0B1F3A;
+}
+
+.action-card__desc {
+    margin: 0 0 0.5rem;
+    font-size: 0.82rem;
+    color: #64748B;
+}
+
+.badge--gold {
+    background: rgba(197, 164, 109, 0.18);
+    color: #6E5220;
+    border: 1px solid rgba(197, 164, 109, 0.5);
+}
+
+.badge--warn {
+    background: #FEF3C7;
+    color: #92400E;
+    border: 1px solid #FDE68A;
+}
+
+.badge--danger {
+    background: #FEE2E2;
+    color: #991B1B;
+    border: 1px solid #FECACA;
+}
+
+.qr-detail-box {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    gap: 0.5rem;
+}
+
+.qr-detail-box__svg svg {
+    width: 170px;
+    height: 170px;
+    display: block;
+    border: 1px solid #E2E8F0;
+    border-radius: 8px;
+    padding: 0.4rem;
+    background: #FFFFFF;
+}
+
+.qr-print-stage {
+    display: flex;
+    justify-content: center;
+    padding: 1.5rem 0;
+}
+
+.qr-label-card {
+    background: #FFFFFF;
+    border: 1.5px solid #0B1F3A;
+    border-radius: 6px;
+    padding: 0.7rem 0.85rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    box-shadow: 0 2px 8px rgba(11, 31, 58, 0.08);
+    box-sizing: border-box;
+}
+
+.qr-label-card__info {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    min-width: 0;
+    flex: 1;
+}
+
+.qr-label-card__brand {
+    font-size: 0.78rem;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    color: #0B1F3A;
+}
+
+.qr-label-card__org {
+    font-size: 0.68rem;
+    color: #64748B;
+    border-bottom: 1px solid #C5A46D;
+    padding-bottom: 0.2rem;
+    margin-bottom: 0.15rem;
+}
+
+.qr-label-card__field {
+    display: flex;
+    flex-direction: column;
+    font-size: 0.72rem;
+    line-height: 1.25;
+}
+
+.qr-label-card__k {
+    font-size: 0.62rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #64748B;
+}
+
+.qr-label-card__v {
+    color: #1E293B;
+    word-break: break-word;
+}
+
+.qr-label-card__code svg {
+    width: 112px;
+    height: 112px;
+    display: block;
+}
+
+.qr-label-card--compact .qr-label-card__code svg {
+    width: 78px;
+    height: 78px;
+}
+
+.workflow-timeline {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+}
+
+.workflow-timeline__item {
+    position: relative;
+    padding-left: 1.5rem;
+}
+
+.workflow-timeline__item::before {
+    content: "";
+    position: absolute;
+    left: 0.35rem;
+    top: 1rem;
+    bottom: -0.9rem;
+    width: 2px;
+    background: #E2E8F0;
+}
+
+.workflow-timeline__item:last-child::before {
+    display: none;
+}
+
+.workflow-timeline__dot {
+    position: absolute;
+    left: 0;
+    top: 0.35rem;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: #173B63;
+    border: 2px solid #C5A46D;
+}
+
+.workflow-timeline__head {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+}
+
+@media (max-width: 960px) {
+    .content-grid,
+    .form-grid-3,
+    .action-card-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 640px) {
+    .form-grid-2 {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media print {
+    .admin-sidebar,
+    .admin-topbar,
+    .admin-footer,
+    .no-print {
+        display: none !important;
+    }
+
+    .admin-shell,
+    .admin-workspace,
+    .admin-main {
+        display: block !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        background: #FFFFFF !important;
+    }
+
+    .qr-print-stage {
+        padding: 0 !important;
+        justify-content: flex-start !important;
+    }
+
+    .qr-label-card {
+        box-shadow: none !important;
+        page-break-inside: avoid;
+    }
+}

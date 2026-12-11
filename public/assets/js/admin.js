@@ -508,6 +508,119 @@
         });
     }
 
+    function initCaseRegistrationForm() {
+        var form = document.getElementById('case-register-form');
+        if (!form) {
+            return;
+        }
+
+        var container = document.getElementById('party-rows-container');
+        var addBtn = document.getElementById('add-party-row-btn');
+        var typeSelect = document.getElementById('reg-case-type');
+        var hintEl = document.getElementById('reg-temp-policy-hint');
+        var policies = {};
+
+        try {
+            policies = JSON.parse(form.getAttribute('data-type-policies') || '{}');
+        } catch (e) {
+            policies = {};
+        }
+
+        function updateRemoveButtons() {
+            if (!container) {
+                return;
+            }
+            var rows = container.querySelectorAll('[data-party-row]');
+            rows.forEach(function (row, idx) {
+                var btn = row.querySelector('[data-remove-party-row]');
+                if (btn) {
+                    btn.disabled = rows.length <= 1 && idx === 0;
+                }
+            });
+        }
+
+        if (addBtn && container) {
+            addBtn.addEventListener('click', function () {
+                var row = document.createElement('div');
+                row.className = 'party-row';
+                row.setAttribute('data-party-row', '');
+
+                var g1 = document.createElement('div');
+                g1.className = 'form-group';
+                var l1 = document.createElement('label');
+                l1.className = 'form-label';
+                l1.textContent = 'Party Role *';
+                var i1 = document.createElement('input');
+                i1.name = 'party_role[]';
+                i1.type = 'text';
+                i1.className = 'form-control';
+                i1.maxLength = 60;
+                i1.required = true;
+                i1.placeholder = 'e.g. Co-Respondent';
+                g1.appendChild(l1);
+                g1.appendChild(i1);
+
+                var g2 = document.createElement('div');
+                g2.className = 'form-group';
+                g2.style.flex = '2 1 260px';
+                var l2 = document.createElement('label');
+                l2.className = 'form-label';
+                l2.textContent = 'Party Name *';
+                var i2 = document.createElement('input');
+                i2.name = 'party_name[]';
+                i2.type = 'text';
+                i2.className = 'form-control';
+                i2.maxLength = 200;
+                i2.required = true;
+                i2.placeholder = 'Full name or institutional party title';
+                g2.appendChild(l2);
+                g2.appendChild(i2);
+
+                var act = document.createElement('div');
+                act.className = 'party-row__actions';
+                var rem = document.createElement('button');
+                rem.type = 'button';
+                rem.className = 'btn btn--outline btn--xs';
+                rem.setAttribute('data-remove-party-row', '');
+                rem.textContent = 'Remove';
+                act.appendChild(rem);
+
+                row.appendChild(g1);
+                row.appendChild(g2);
+                row.appendChild(act);
+                container.appendChild(row);
+                updateRemoveButtons();
+            });
+
+            container.addEventListener('click', function (event) {
+                var btn = event.target.closest('[data-remove-party-row]');
+                if (!btn || btn.disabled) {
+                    return;
+                }
+                var row = btn.closest('[data-party-row]');
+                if (row && container.querySelectorAll('[data-party-row]').length > 1) {
+                    row.remove();
+                    updateRemoveButtons();
+                }
+            });
+            updateRemoveButtons();
+        }
+
+        if (typeSelect && hintEl) {
+            typeSelect.addEventListener('change', function () {
+                var pol = policies[typeSelect.value];
+                if (!pol) {
+                    return;
+                }
+                if (pol.mode === 'MANUAL_ENTRY') {
+                    hintEl.textContent = 'Policy: Authorised manual temporary reference entry required.';
+                } else {
+                    hintEl.textContent = 'Policy: Auto-generated transactionally (' + (pol.prefix || 'TMP') + '/YYYY/000001 — development sequence). Leave blank.';
+                }
+            });
+        }
+    }
+
     function init() {
         initSidebar();
         initProfileMenu();
@@ -516,6 +629,7 @@
         initSectionTypeToggle();
         initDependentOrgForms();
         initPasswordHelpers();
+        initCaseRegistrationForm();
     }
 
     if (document.readyState === 'loading') {

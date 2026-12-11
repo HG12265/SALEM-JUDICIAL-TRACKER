@@ -11,6 +11,7 @@ use JudicialTrack\Config\AppConfig;
 use JudicialTrack\Config\Database;
 use JudicialTrack\Core\AccessControl;
 use JudicialTrack\Middleware;
+use JudicialTrack\Models\CaseWorkflowRepository;
 use JudicialTrack\Models\WorkspaceRepository;
 
 $user = Middleware\jt_require_common_filing_staff('../');
@@ -19,6 +20,7 @@ $assignedTableId = isset($user['table_id']) && $user['table_id'] !== null ? (int
 
 $pdo = Database::getConnection();
 $wsRepo = new WorkspaceRepository($pdo);
+$wfRepo = new CaseWorkflowRepository($pdo);
 $overview = $wsRepo->getCommonFilingOverview($assignedSectionId, $assignedTableId);
 
 if ($overview === null) {
@@ -29,6 +31,7 @@ $section = $overview['section'];
 $assignedTable = $overview['assigned_table'];
 $counts = $overview['counts'];
 $isTableScoped = $assignedTable !== null;
+$caseCounters = $wfRepo->getRoleCaseCounters($user);
 
 $pageTitle = 'Common Filing Workspace — JUDICIAL TRACK';
 $activeNav = 'dashboard';
@@ -46,9 +49,13 @@ require __DIR__ . '/../../includes/workspace_header.php';
     </div>
     <div class="page-header__actions">
         <a class="btn btn--outline btn--sm" href="../common-filing/courts.php">Court Directory</a>
-        <a class="btn btn--primary btn--sm" href="../common-filing/work-tables.php">
-            <?php echo $isTableScoped ? 'My Work Table' : 'Work Tables'; ?>
-        </a>
+        <?php if (AccessControl::hasPermission(AppConfig::PERM_CASE_REGISTER, $user)) : ?>
+            <a class="btn btn--primary btn--sm" href="../cases/register.php">+ Register New Case</a>
+        <?php else : ?>
+            <a class="btn btn--primary btn--sm" href="../common-filing/work-tables.php">
+                <?php echo $isTableScoped ? 'My Work Table' : 'Work Tables'; ?>
+            </a>
+        <?php endif; ?>
     </div>
 </div>
 
@@ -149,33 +156,43 @@ require __DIR__ . '/../../includes/workspace_header.php';
     <?php endif; ?>
 </section>
 
-<!-- Future Filing Workflow Preparation (Phase 05+) -->
-<section class="panel" aria-labelledby="cfs-future-heading">
+<!-- Live Common Filing Case Registration & Dispatch Overview (Phase 05) -->
+<section class="panel" aria-labelledby="cfs-workflow-heading">
     <div class="panel__header">
         <div>
-            <h2 class="panel__title" id="cfs-future-heading">Planned Filing Workflow (Subsequent Phases)</h2>
-            <p class="panel__subtitle">This workspace establishes the authorised filing boundary prior to case bundle registration modules.</p>
+            <h2 class="panel__title" id="cfs-workflow-heading">Case Registration &amp; Initial Dispatch</h2>
+            <p class="panel__subtitle">Live filing intake, bundle QR labelling, and initial Sealing Section dispatch counters</p>
         </div>
-        <span class="badge badge--navy">Phase 04 Workspace Foundation</span>
+        <div class="org-tree__controls">
+            <?php if (AccessControl::hasPermission(AppConfig::PERM_CASE_REGISTER, $user)) : ?>
+                <a class="btn btn--primary btn--xs" href="../cases/register.php">Register New Case</a>
+            <?php endif; ?>
+            <a class="btn btn--outline btn--xs" href="../cases/index.php">Registered Cases</a>
+            <?php if (AccessControl::hasPermission(AppConfig::PERM_CASE_QR_PRINT, $user)) : ?>
+                <a class="btn btn--outline btn--xs" href="../cases/labels.php">QR Labels</a>
+            <?php endif; ?>
+            <?php if (AccessControl::hasPermission(AppConfig::PERM_BUNDLE_DISPATCH_INITIAL, $user)) : ?>
+                <a class="btn btn--outline btn--xs" href="../movements/outgoing.php">Outgoing Bundles</a>
+            <?php endif; ?>
+        </div>
     </div>
     <div class="panel__body">
-        <div class="future-modules-grid">
-            <div class="future-module-tile">
-                <div class="future-module-tile__title">Initial Case Registration</div>
-                <p class="future-module-tile__note">Register incoming case bundles with destination court selection from the Court Directory.</p>
-            </div>
-            <div class="future-module-tile">
-                <div class="future-module-tile__title">Temporary Case Numbering</div>
-                <p class="future-module-tile__note">Automated temporary case number generation prior to court scrutiny.</p>
-            </div>
-            <div class="future-module-tile">
-                <div class="future-module-tile__title">Bundle &amp; Document QR Codes</div>
-                <p class="future-module-tile__note">Unique QR code generation for each case bundle and every individual document.</p>
-            </div>
-            <div class="future-module-tile">
-                <div class="future-module-tile__title">Court Dispatch</div>
-                <p class="future-module-tile__note">Accountable dispatch of registered bundles to the assigned court without exposing court-internal records.</p>
-            </div>
+        <div class="stat-grid">
+            <article class="stat-card stat-card--gold">
+                <div class="stat-card__top"><span class="stat-card__label">Registered Cases</span></div>
+                <div class="stat-card__value"><?php echo (int) $caseCounters['registered_cases']; ?></div>
+                <div class="stat-card__meta">Registered within your authorised scope</div>
+            </article>
+            <article class="stat-card">
+                <div class="stat-card__top"><span class="stat-card__label">Bundles in Filing Custody</span></div>
+                <div class="stat-card__value"><?php echo (int) $caseCounters['in_custody']; ?></div>
+                <div class="stat-card__meta">Awaiting label / dispatch to Sealing Section</div>
+            </article>
+            <article class="stat-card">
+                <div class="stat-card__top"><span class="stat-card__label">Pending Outgoing Acknowledgements</span></div>
+                <div class="stat-card__value"><?php echo (int) $caseCounters['pending_outgoing']; ?></div>
+                <div class="stat-card__meta">Dispatched to Sealing &amp; awaiting receipt</div>
+            </article>
         </div>
     </div>
 </section>

@@ -13,6 +13,7 @@ use JudicialTrack\Core\AccessControl;
 use JudicialTrack\Core\Validator;
 use JudicialTrack\Middleware;
 use JudicialTrack\Models\AuditRepository;
+use JudicialTrack\Models\CaseWorkflowRepository;
 use JudicialTrack\Models\WorkspaceRepository;
 
 $user = Middleware\jt_require_court_admin('../');
@@ -21,6 +22,7 @@ $assignedCourtId = (int) $user['court_id'];
 $pdo = Database::getConnection();
 $wsRepo = new WorkspaceRepository($pdo);
 $auditRepo = new AuditRepository($pdo);
+$wfRepo = new CaseWorkflowRepository($pdo);
 
 $overview = $wsRepo->getCourtOverview($assignedCourtId);
 if ($overview === null) {
@@ -30,6 +32,7 @@ if ($overview === null) {
 $court = $overview['court'];
 $counts = $overview['counts'];
 $courtAdmins = $overview['court_admins'];
+$caseCounters = $wfRepo->getRoleCaseCounters($user);
 $sections = $wsRepo->searchCourtSections($assignedCourtId, [], 8, 0)['rows'];
 $recentActivity = $auditRepo->searchAuditLogs([
     'court_id' => $assignedCourtId,
@@ -141,6 +144,44 @@ require __DIR__ . '/../../includes/workspace_header.php';
         <div class="stat-card__value"><?php echo (int) $counts['active_user_accounts']; ?></div>
         <div class="stat-card__meta">Active portal accounts in court</div>
     </article>
+</section>
+
+<!-- Scoped Court Case Oversight (Phase 05) -->
+<section class="panel" aria-labelledby="ca-case-oversight-heading">
+    <div class="panel__header">
+        <div>
+            <h2 class="panel__title" id="ca-case-oversight-heading">Court Case Registration Oversight</h2>
+            <p class="panel__subtitle">Read-only case bundle counts strictly assigned to <?php echo jt_escape((string) $court['court_name']); ?></p>
+        </div>
+        <div class="org-tree__controls">
+            <a class="btn btn--outline btn--xs" href="../movements/history.php">Movement History</a>
+            <a class="btn btn--primary btn--xs" href="../cases/index.php">View Court Cases</a>
+        </div>
+    </div>
+    <div class="panel__body">
+        <div class="stat-grid stat-grid--4">
+            <article class="stat-card">
+                <div class="stat-card__top"><span class="stat-card__label">Assigned Cases</span></div>
+                <div class="stat-card__value"><?php echo (int) $caseCounters['registered_cases']; ?></div>
+                <div class="stat-card__meta">Concerned court records</div>
+            </article>
+            <article class="stat-card">
+                <div class="stat-card__top"><span class="stat-card__label">Awaiting Sealing</span></div>
+                <div class="stat-card__value"><?php echo (int) $caseCounters['awaiting_sealing']; ?></div>
+                <div class="stat-card__meta">Dispatched to Sealing Section</div>
+            </article>
+            <article class="stat-card">
+                <div class="stat-card__top"><span class="stat-card__label">Awaiting Scrutiny</span></div>
+                <div class="stat-card__value"><?php echo (int) $caseCounters['awaiting_scrutiny']; ?></div>
+                <div class="stat-card__meta">Pending Scrutiny clearance</div>
+            </article>
+            <article class="stat-card stat-card--gold">
+                <div class="stat-card__top"><span class="stat-card__label">Registration Complete</span></div>
+                <div class="stat-card__value"><?php echo (int) $caseCounters['registration_complete']; ?></div>
+                <div class="stat-card__meta">In Bench Clerk working custody</div>
+            </article>
+        </div>
+    </div>
 </section>
 
 <div class="dashboard-grid">

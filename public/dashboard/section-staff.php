@@ -13,6 +13,7 @@ use JudicialTrack\Core\AccessControl;
 use JudicialTrack\Core\Validator;
 use JudicialTrack\Middleware;
 use JudicialTrack\Models\AuditRepository;
+use JudicialTrack\Models\CaseWorkflowRepository;
 use JudicialTrack\Models\WorkspaceRepository;
 
 $user = Middleware\jt_require_section_staff('../');
@@ -22,6 +23,7 @@ $assignedSectionId = (int) $user['section_id'];
 $pdo = Database::getConnection();
 $wsRepo = new WorkspaceRepository($pdo);
 $auditRepo = new AuditRepository($pdo);
+$wfRepo = new CaseWorkflowRepository($pdo);
 
 $overview = $wsRepo->getSectionOverview($assignedCourtId, $assignedSectionId);
 if ($overview === null) {
@@ -31,6 +33,7 @@ if ($overview === null) {
 $section = $overview['section'];
 $counts = $overview['counts'];
 $secType = (string) $section['section_type'];
+$caseCounters = $wfRepo->getRoleCaseCounters($user);
 
 $sectionTypeLabels = AppConfig::courtSectionTypes();
 $sectionDescriptions = AppConfig::sectionTypeDescriptions();
@@ -140,6 +143,54 @@ require __DIR__ . '/../../includes/workspace_header.php';
         <div class="stat-card__meta">Permitted section user accounts</div>
     </article>
 </section>
+
+<?php if (in_array($secType, ['SEALING', 'SCRUTINY', 'BENCH_CLERK'], true)) :
+    $primaryQueueHref = match ($secType) {
+        'SEALING' => '../workflow/sealing.php',
+        'SCRUTINY' => '../workflow/scrutiny.php',
+        'BENCH_CLERK' => '../workflow/bench-clerk.php',
+    };
+    $primaryQueueLabel = match ($secType) {
+        'SEALING' => 'Bundles in Custody',
+        'SCRUTINY' => 'Pending Scrutiny',
+        'BENCH_CLERK' => 'Assigned Case Bundles',
+    };
+    ?>
+    <section class="panel" aria-labelledby="sec-wf-overview-heading">
+        <div class="panel__header">
+            <div>
+                <h2 class="panel__title" id="sec-wf-overview-heading">Section Bundle Custody &amp; Movement Counters</h2>
+                <p class="panel__subtitle">Live database counters strictly scoped to <?php echo jt_escape((string) $section['section_name']); ?></p>
+            </div>
+            <div class="org-tree__controls">
+                <a class="btn btn--outline btn--xs" href="../movements/incoming.php">Incoming Bundles</a>
+                <a class="btn btn--primary btn--xs" href="<?php echo jt_escape($primaryQueueHref); ?>"><?php echo jt_escape($primaryQueueLabel); ?></a>
+                <?php if ($secType !== 'BENCH_CLERK') : ?>
+                    <a class="btn btn--outline btn--xs" href="../movements/outgoing.php">Outgoing Dispatch</a>
+                <?php endif; ?>
+            </div>
+        </div>
+        <div class="panel__body">
+            <div class="stat-grid">
+                <article class="stat-card stat-card--gold">
+                    <div class="stat-card__top"><span class="stat-card__label">Pending Incoming</span></div>
+                    <div class="stat-card__value"><?php echo (int) $caseCounters['pending_incoming']; ?></div>
+                    <div class="stat-card__meta">Awaiting physical receipt confirmation</div>
+                </article>
+                <article class="stat-card">
+                    <div class="stat-card__top"><span class="stat-card__label">Bundles in Section Custody</span></div>
+                    <div class="stat-card__value"><?php echo (int) $caseCounters['in_custody']; ?></div>
+                    <div class="stat-card__meta">Physically acknowledged in this section</div>
+                </article>
+                <article class="stat-card">
+                    <div class="stat-card__top"><span class="stat-card__label">Pending Outgoing Acknowledgements</span></div>
+                    <div class="stat-card__value"><?php echo (int) $caseCounters['pending_outgoing']; ?></div>
+                    <div class="stat-card__meta">Dispatched &amp; awaiting receiver confirmation</div>
+                </article>
+            </div>
+        </div>
+    </section>
+<?php endif; ?>
 
 <div class="dashboard-grid">
     <!-- Section Work Tables -->

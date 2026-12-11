@@ -23,6 +23,20 @@ final class AppConfig
     public const PERM_COMMON_FILING_ACCESS = 'COMMON_FILING_ACCESS';
     public const PERM_OWN_PASSWORD_MANAGE = 'OWN_PASSWORD_MANAGE';
 
+    // Phase 05 Action Permissions
+    public const PERM_CASE_CONFIG_MANAGE = 'CASE_CONFIG_MANAGE';
+    public const PERM_CASE_VIEW_DISTRICT = 'CASE_VIEW_DISTRICT';
+    public const PERM_CASE_VIEW_COURT = 'CASE_VIEW_COURT';
+    public const PERM_CASE_REGISTER = 'CASE_REGISTER';
+    public const PERM_CASE_QR_PRINT = 'CASE_QR_PRINT';
+    public const PERM_CASE_QR_LOOKUP = 'CASE_QR_LOOKUP';
+    public const PERM_BUNDLE_DISPATCH_INITIAL = 'BUNDLE_DISPATCH_INITIAL';
+    public const PERM_BUNDLE_DISPATCH_SECTION = 'BUNDLE_DISPATCH_SECTION';
+    public const PERM_BUNDLE_RECEIVE = 'BUNDLE_RECEIVE';
+    public const PERM_BUNDLE_SEAL = 'BUNDLE_SEAL';
+    public const PERM_CASE_SCRUTINY_VERIFY = 'CASE_SCRUTINY_VERIFY';
+    public const PERM_CASE_PERMANENT_NUMBER_ASSIGN = 'CASE_PERMANENT_NUMBER_ASSIGN';
+
     public const SESSION_NAME = 'JUDICIAL_TRACK_SID';
     public const DEFAULT_TIMEZONE = 'Asia/Kolkata';
     public const DEFAULT_IDLE_TIMEOUT = 1800;       // 30 minutes
@@ -310,5 +324,59 @@ final class AppConfig
     public static function getEnvironment(): string
     {
         return strtolower(self::env('APP_ENV', 'local') ?? 'local');
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function registrationStages(): array
+    {
+        return [
+            'REGISTERED' => 'Registered (Common Filing)',
+            'AWAITING_SEALING' => 'Awaiting Sealing',
+            'SEALING_COMPLETED' => 'Sealing Completed',
+            'AWAITING_SCRUTINY' => 'Awaiting Scrutiny',
+            'SCRUTINY_IN_PROGRESS' => 'Scrutiny in Progress',
+            'DEFICIENCIES_IDENTIFIED' => 'Deficiencies Identified',
+            'SCRUTINY_VERIFIED' => 'Scrutiny Verified',
+            'PERMANENT_NUMBER_ASSIGNED' => 'Permanent Number Assigned',
+            'INITIAL_REGISTRATION_COMPLETE' => 'Initial Registration Complete',
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function custodyStatuses(): array
+    {
+        return [
+            'IN_CUSTODY' => 'In Custody',
+            'IN_TRANSIT' => 'In Transit (Unverified)',
+            'RECEIPT_DISCREPANCY' => 'Receipt Discrepancy',
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function movementStatuses(): array
+    {
+        return [
+            'DISPATCHED' => 'Dispatched (Pending Receipt)',
+            'RECEIVED' => 'Received & Acknowledged',
+            'EXCEPTION_PENDING_REVIEW' => 'Discrepancy Pending Review',
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function movementPurposes(): array
+    {
+        return [
+            'INITIAL_DISPATCH_TO_SEALING' => 'Initial Dispatch to Sealing Section',
+            'SEALING_TO_SCRUTINY' => 'Sealed Bundle Dispatch to Scrutiny',
+            'SCRUTINY_TO_BENCH_CLERK' => 'Registered Bundle Dispatch to Bench Clerk',
+        ];
     }
 }

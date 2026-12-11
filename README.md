@@ -11,13 +11,15 @@
 - **Phase 02 (Completed):** PostgreSQL database foundation (`judicial_track`), versioned SQL migrations, secure PDO connection, Argon2id staff authentication, cross-session login rate limiting, hierarchical RBAC, secure sessions, CSRF protection, Super Admin CLI bootstrap, password change workflow, and minimal protected role landing pages.
 - **Phase 03 (Completed):** Super Admin Dashboard (`Administration Overview`), collapsible dark navy sidebar & topbar, Court Management & Court Detail, Court-Specific Section Management (including informational Steno classifications), District Common Filing Section Management, Physical Work Table Management, Employee & User Account Management, Roles & Permissions matrix, Transactional Staff Assignments & Transfers, Expandable Organisation Hierarchy Tree, Read-only Administrative Activity Logs, and Login History.
 - **Phase 04 (Completed):** Role-aware workspace layout (`WorkspaceNav`, `includes/workspace_header.php`, `includes/workspace_footer.php`), scoped `WorkspaceRepository`, and complete database-driven operational dashboards for `COURT_ADMIN` (`public/court/*`), `SECTION_STAFF` (`public/section/*`), `TABLE_STAFF` (`public/table/*`), and `COMMON_FILING_STAFF` (`public/common-filing/*`), plus shared scoped `My Profile` (`public/workspace/profile.php`).
+- **Phase 05 (Completed):** Configurable case categories, case types, and temporary/permanent numbering policies (`public/admin/case-config.php`), Common Filing case bundle registration (`public/cases/register.php`), offline local SVG/PNG QR generation via `chillerlan/php-qrcode` (`BundleQrService`), printable standard & compact bundle QR labels (`public/cases/label.php`, `labels.php`), authenticated read-only QR lookup (`public/cases/lookup.php`), scoped case search & workflow timeline dossier (`public/cases/index.php`, `detail.php`), transactional movement engine with explicit receipt acknowledgement & discrepancy reporting (`public/movements/*`), and initial court workflows for Sealing (`public/workflow/sealing*.php`), Scrutiny verification & permanent numbering (`public/workflow/scrutiny*.php`, `permanent-numbering.php`), and Bench Clerk working custody (`public/workflow/bench-clerk.php`).
 
 ## Finalised Technology Stack
 
 - **Frontend:** HTML5, CSS3, Vanilla JavaScript (zero external frameworks or CDN dependencies)
 - **Backend:** Core PHP (`>= 8.1`; tested on PHP 8.3.37)
+- **Local QR Library:** `chillerlan/php-qrcode:^5.0` via Composer (`vendor/autoload.php`, zero remote APIs)
 - **Database:** PostgreSQL (`>= 14`; verified installed PostgreSQL 16)
-- **Database Driver:** PHP `PDO` with `PDO_PGSQL`
+- **Database Driver:** PHP `PDO` with `PDO_PGSQL` (plus `ext-gd` for local PNG QR encoding/decoding tests)
 - **Architecture:** Modular three-tier web architecture with `public/` as the sole exposed document root
 
 ## Requirements & PHP Extensions
@@ -141,6 +143,25 @@ Migrations tracked in `schema_migrations`:
 3. `003_triggers_and_indexes.sql` — Cross-record organisational assignment validation trigger, append-only `audit_logs` immutability trigger, `updated_at` triggers, and operational indexes.
 4. `004_phase03_org_enhancements.sql` — Steno organisational classification column, `users.session_version` for immediate session invalidation, assignment effective dates/reasons/transfer lineage, and operational indexes.
 5. `005_immediate_super_admin_trigger.sql` — Statement-level PostgreSQL trigger preventing removal or deactivation of the final active Super Admin account.
+6. `006_phase05_case_workflow.sql` — Phase 05 case categories, case types, numbering policies/sequences, cases, parties, bundles, immutable number history, bundle movements & events, sealing records, scrutiny records, sequences, and immutability/custody triggers.
+7. `007_phase05_permissions_and_seeds.sql` — Phase 05 action permissions, role mappings, configurable demo categories/types (`CIVIL`, `CRIMINAL`, `DEMO-*`), and default development temporary numbering policy (`TMP`).
+8. `008_phase05_grant_section_table_case_view.sql` — Grants scoped `CASE_VIEW_COURT` permission to `SECTION_STAFF` and `TABLE_STAFF` for section/table-filtered case views.
+
+### 3a. Install Local Composer QR Dependency
+
+Run from the project root before printing or generating QR labels:
+
+```powershell
+composer install --no-interaction
+```
+
+### 3b. Configuring Required Workflow Units (Super Admin Interface)
+
+Before dispatching cases end-to-end from Common Filing through Bench Clerk for any configured court:
+1. Sign in as Super Admin and open **Organisational Management -> Sections** (`/admin/sections.php`) to add active `SEALING`, `SCRUTINY`, and `BENCH_CLERK` sections under each target court (as needed; courts missing any of these stages show a clear configuration notice before dispatch).
+2. Open **Physical Work Tables** (`/admin/work-tables.php`) to add tables inside Common Filing (`CFS-01`) or court sections, if using table-scoped assignments.
+3. Open **Case Types & Numbering** (`/admin/case-config.php`) to replace/extend the development example categories/types and set per-court `PERMANENT` numbering policies (`AUTO_SEQUENCE` prefix or `MANUAL_ENTRY`).
+4. Assign staff accounts via **User Accounts** / **Staff Assignments** to the corresponding section types (`COMMON_FILING`, `SEALING`, `SCRUTINY`, `BENCH_CLERK`).
 
 ### 4. Bootstrap the Initial Super Admin Account (CLI Only)
 
@@ -215,10 +236,11 @@ php tests/run_integration_tests.php
 php tests/run_phase03_tests.php
 php tests/run_phase03_render_and_security_tests.php
 php tests/run_phase04_tests.php
+php tests/run_phase05_tests.php
 ```
 
-## Known Limitations (Phase 04 Scope)
+## Known Limitations (Phase 05 Scope)
 
-- All role workspaces are strictly scoped read-only organisational consoles establishing the Phase 04 workspace foundation; functional case bundle registration, temporary/permanent case numbering, QR generation/scanning, document indexing, file movement, and remaining judicial workflows are deferred to Phase 05+.
-- Production deployments must run behind HTTPS with `SESSION_SECURE_COOKIE=true` and `APP_ENV=production` configured in `.env`.
-- Local execution of PostgreSQL migrations and live DB integration tests requires creating the `judicial_track` database and configuring `.env` with valid database credentials.
+- **Not Ready for Live Court Operation Yet:** Phase 05 tracks primary case bundles and initial intake (`Common Filing -> Sealing -> Scrutiny -> Bench Clerk`) with declared document counts only. Individual document registration/indexing, per-document QR codes, mobile/browser camera QR scanning (Phase 06), and general section-to-section/table-to-table/hearing/return workflows (Phase 07+) are intentionally not yet implemented.
+- **No Unconfirmed Official Case Formats:** Seeded `CIVIL`/`CRIMINAL`/`DEMO-*` case types and `TMP/YYYY/000001` temporary sequence format are configurable development defaults; actual official numbering rules and court structures must be configured by the Super Admin.
+- **Environment:** Production deployments must run behind HTTPS with `SESSION_SECURE_COOKIE=true` and `APP_ENV=production` configured in `.env`.
