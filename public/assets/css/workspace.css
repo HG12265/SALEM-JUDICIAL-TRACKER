@@ -1,0 +1,92 @@
+/* ==========================================================================
+   JUDICIAL TRACK — Phase 04 Role Workspace Extensions
+   Inherits all palette tokens & components from main.css and admin.css
+   ========================================================================== */
+
+.topbar-court-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.3125rem 0.6875rem;
+    border-radius: var(--radius-sm);
+    background-color: var(--color-bg-light);
+    border: 1px solid var(--color-border);
+    color: var(--color-primary-navy);
+    font-size: 0.78125rem;
+    font-weight: 600;
+    max-width: 240px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.stat-grid--4 {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.stat-grid--2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.org-context-bar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    padding: 0.75rem 1rem;
+    margin-bottom: 1.25rem;
+    background-color: var(--color-white);
+    border: 1px solid var(--color-border);
+    border-left: 3px solid var(--color-gold-accent);
+    border-radius: var(--radius-md);
+    font-size: 0.875rem;
+    color: var(--color-primary-navy);
+}
+
+.org-context-bar__sep {
+    color: var(--color-text-secondary);
+}
+
+.future-modules-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 0.75rem;
+}
+
+.future-module-tile {
+    padding: 0.875rem 1rem;
+    background-color: var(--color-bg-light);
+    border: 1px dashed var(--color-border-strong);
+    border-radius: var(--radius-md);
+}
+
+.future-module-tile__title {
+    color: var(--color-primary-navy);
+    font-size: 0.875rem;
+    font-weight: 600;
+    margin-bottom: 0.25rem;
+}
+
+.future-module-tile__note {
+    color: var(--color-text-secondary);
+    font-size: 0.78125rem;
+    line-height: 1.45;
+}
+
+@media (max-width: 1080px) {
+    .stat-grid--4 {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 720px) {
+    .topbar-court-chip {
+        display: none;
+    }
+}
+
+@media (max-width: 640px) {
+    .stat-grid--4,
+    .stat-grid--2 {
+        grid-template-columns: 1fr;
+    }
+}

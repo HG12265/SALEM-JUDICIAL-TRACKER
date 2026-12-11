@@ -9,7 +9,8 @@
 
 - **Phase 01 (Completed):** Institutional homepage, design system, reusable header/footer, local SVG assets, and responsive navigation.
 - **Phase 02 (Completed):** PostgreSQL database foundation (`judicial_track`), versioned SQL migrations, secure PDO connection, Argon2id staff authentication, cross-session login rate limiting, hierarchical RBAC, secure sessions, CSRF protection, Super Admin CLI bootstrap, password change workflow, and minimal protected role landing pages.
-- **Phase 03 (Completed):** Complete Super Admin Dashboard (`Administration Overview`), collapsible dark navy sidebar & topbar, Court Management & Court Detail, Court-Specific Section Management (including informational Steno classifications), District Common Filing Section Management, Physical Work Table Management with dependent dropdowns, Employee & Individual User Account Management (including administrator-assisted password reset with immediate session invalidation), Roles & Permissions matrix, Transactional Staff Assignments & Transfers with full history preservation, Expandable Organisation Hierarchy Tree, Read-only Administrative Activity Logs, and Authentication/Login History.
+- **Phase 03 (Completed):** Super Admin Dashboard (`Administration Overview`), collapsible dark navy sidebar & topbar, Court Management & Court Detail, Court-Specific Section Management (including informational Steno classifications), District Common Filing Section Management, Physical Work Table Management, Employee & User Account Management, Roles & Permissions matrix, Transactional Staff Assignments & Transfers, Expandable Organisation Hierarchy Tree, Read-only Administrative Activity Logs, and Login History.
+- **Phase 04 (Completed):** Role-aware workspace layout (`WorkspaceNav`, `includes/workspace_header.php`, `includes/workspace_footer.php`), scoped `WorkspaceRepository`, and complete database-driven operational dashboards for `COURT_ADMIN` (`public/court/*`), `SECTION_STAFF` (`public/section/*`), `TABLE_STAFF` (`public/table/*`), and `COMMON_FILING_STAFF` (`public/common-filing/*`), plus shared scoped `My Profile` (`public/workspace/profile.php`).
 
 ## Finalised Technology Stack
 
@@ -40,14 +41,16 @@ SALEM-JUDICIAL-TRACKER/
 │   │   ├── Csrf.php
 │   │   ├── Pagination.php
 │   │   ├── Session.php
-│   │   └── Validator.php
+│   │   ├── Validator.php
+│   │   └── WorkspaceNav.php
 │   ├── middleware/
 │   │   └── auth_guard.php
 │   ├── models/
 │   │   ├── AuditRepository.php
 │   │   ├── OrganisationRepository.php
 │   │   ├── StaffAdminRepository.php
-│   │   └── UserRepository.php
+│   │   ├── UserRepository.php
+│   │   └── WorkspaceRepository.php
 │   └── views/
 │       ├── role_landing.php
 │       └── partials/
@@ -67,6 +70,8 @@ SALEM-JUDICIAL-TRACKER/
 ├── includes/
 │   ├── admin_header.php
 │   ├── admin_footer.php
+│   ├── workspace_header.php
+│   ├── workspace_footer.php
 │   ├── header.php
 │   └── footer.php
 ├── public/
@@ -75,21 +80,12 @@ SALEM-JUDICIAL-TRACKER/
 │   ├── logout.php
 │   ├── change-password.php
 │   ├── admin/
-│   │   ├── assignments.php
-│   │   ├── audit-logs.php
-│   │   ├── common-filing.php
-│   │   ├── court-detail.php
-│   │   ├── courts.php
-│   │   ├── employee-profile.php
-│   │   ├── employees.php
-│   │   ├── hierarchy.php
-│   │   ├── login-history.php
-│   │   ├── profile.php
-│   │   ├── roles.php
-│   │   ├── sections.php
-│   │   ├── user-detail.php
-│   │   ├── users.php
-│   │   └── work-tables.php
+│   ├── court/
+│   ├── section/
+│   ├── table/
+│   ├── common-filing/
+│   ├── workspace/
+│   │   └── profile.php
 │   ├── dashboard/
 │   │   ├── super-admin.php
 │   │   ├── court-admin.php
@@ -104,7 +100,8 @@ SALEM-JUDICIAL-TRACKER/
 │   ├── run_static_and_unit_tests.php
 │   ├── run_integration_tests.php
 │   ├── run_phase03_tests.php
-│   └── run_phase03_render_and_security_tests.php
+│   ├── run_phase03_render_and_security_tests.php
+│   └── run_phase04_tests.php
 ├── .env.example
 ├── .gitignore
 └── README.md
@@ -217,10 +214,11 @@ php tests/run_static_and_unit_tests.php
 php tests/run_integration_tests.php
 php tests/run_phase03_tests.php
 php tests/run_phase03_render_and_security_tests.php
+php tests/run_phase04_tests.php
 ```
 
-## Known Limitations (Phase 03 Scope)
+## Known Limitations (Phase 04 Scope)
 
-- Non-Super-Admin role landing pages (`public/dashboard/court-admin.php`, `section-staff.php`, `table-staff.php`, `common-filing.php`) remain minimal Phase 02 authenticated verification screens; operational dashboards and all 9 functional case/document/QR/file-movement modules are deferred to Phase 04+.
+- All role workspaces are strictly scoped read-only organisational consoles establishing the Phase 04 workspace foundation; functional case bundle registration, temporary/permanent case numbering, QR generation/scanning, document indexing, file movement, and remaining judicial workflows are deferred to Phase 05+.
 - Production deployments must run behind HTTPS with `SESSION_SECURE_COOKIE=true` and `APP_ENV=production` configured in `.env`.
 - Local execution of PostgreSQL migrations and live DB integration tests requires creating the `judicial_track` database and configuring `.env` with valid database credentials.

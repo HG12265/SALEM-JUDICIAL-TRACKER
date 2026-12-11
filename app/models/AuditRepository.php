@@ -313,10 +313,19 @@ final class AuditRepository
         if (!empty($filters['court_id'])) {
             $where[] = 'al.court_id = :court_id';
             $params[':court_id'] = (int) $filters['court_id'];
+        } elseif (!empty($filters['require_court_null'])) {
+            $where[] = 'al.court_id IS NULL';
         }
         if (!empty($filters['section_id'])) {
             $where[] = 'al.section_id = :section_id';
             $params[':section_id'] = (int) $filters['section_id'];
+        }
+        if (!empty($filters['table_id'])) {
+            $where[] = 'al.table_id = :table_id';
+            $params[':table_id'] = (int) $filters['table_id'];
+        }
+        if (!empty($filters['exclude_sensitive_actions'])) {
+            $where[] = "al.action NOT IN ('SUPER_ADMIN_BOOTSTRAP', 'USER_PASSWORD_RESET', 'USER_FORCE_PASSWORD_CHANGE')";
         }
         if (!empty($filters['date_from'])) {
             $where[] = "(al.created_at AT TIME ZONE 'Asia/Kolkata')::date >= :date_from";

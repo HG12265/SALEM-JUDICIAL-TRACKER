@@ -75,6 +75,26 @@ final class AppConfig
     }
 
     /**
+     * Confirmed informational descriptions for each section type (Phase 04).
+     *
+     * @return array<string, string>
+     */
+    public static function sectionTypeDescriptions(): array
+    {
+        return [
+            'SEALING' => 'Physical case bundle sealing.',
+            'SCRUTINY' => 'Document verification and permanent case number assignment.',
+            'BENCH_CLERK' => 'Central working custody and case file coordination.',
+            'COPY' => 'Individual document copying-related movements.',
+            'STENO' => 'Civil Judgement and Crime Questioning / Judgement classification.',
+            'MISCELLANEOUS' => 'Court-specific assigned miscellaneous activities.',
+            'RECORD_SECTION' => 'Disposed case record management and authorised perusal.',
+            'STORE_ROOM' => 'Physical storage of completed case bundles.',
+            'COMMON_FILING' => 'Single district-level shared filing unit serving all 33 courts.',
+        ];
+    }
+
+    /**
      * Organisational classifications for Steno sections (informational only in Phase 03).
      *
      * @return array<string, string>

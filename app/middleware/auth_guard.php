@@ -79,7 +79,9 @@ function jt_require_role(array $allowedRoles, string $basePath = '../'): array
 
     if (isset($_GET['section_id']) && $_GET['section_id'] !== '') {
         $reqSectionId = filter_var($_GET['section_id'], FILTER_VALIDATE_INT);
-        $reqCourtId = isset($_GET['court_id']) && $_GET['court_id'] !== '' ? (int) $_GET['court_id'] : null;
+        $reqCourtId = isset($_GET['court_id']) && $_GET['court_id'] !== ''
+            ? (int) $_GET['court_id']
+            : ($roleCode === AppConfig::ROLE_COURT_ADMIN && isset($user['court_id']) && $user['court_id'] !== null ? (int) $user['court_id'] : null);
         if ($reqSectionId === false || !AccessControl::canAccessSection((int) $reqSectionId, $reqCourtId, $user)) {
             AccessControl::denyAccess(
                 'SECTION_SCOPE_MANIPULATION',
@@ -91,8 +93,12 @@ function jt_require_role(array $allowedRoles, string $basePath = '../'): array
 
     if (isset($_GET['table_id']) && $_GET['table_id'] !== '') {
         $reqTableId = filter_var($_GET['table_id'], FILTER_VALIDATE_INT);
-        $reqSectionId = isset($_GET['section_id']) && $_GET['section_id'] !== '' ? (int) $_GET['section_id'] : null;
-        $reqCourtId = isset($_GET['court_id']) && $_GET['court_id'] !== '' ? (int) $_GET['court_id'] : null;
+        $reqSectionId = isset($_GET['section_id']) && $_GET['section_id'] !== ''
+            ? (int) $_GET['section_id']
+            : ($roleCode === AppConfig::ROLE_SECTION_STAFF && isset($user['section_id']) && $user['section_id'] !== null ? (int) $user['section_id'] : null);
+        $reqCourtId = isset($_GET['court_id']) && $_GET['court_id'] !== ''
+            ? (int) $_GET['court_id']
+            : (in_array($roleCode, [AppConfig::ROLE_COURT_ADMIN, AppConfig::ROLE_SECTION_STAFF], true) && isset($user['court_id']) && $user['court_id'] !== null ? (int) $user['court_id'] : null);
         if ($reqTableId === false || !AccessControl::canAccessTable((int) $reqTableId, $reqSectionId, $reqCourtId, $user)) {
             AccessControl::denyAccess(
                 'TABLE_SCOPE_MANIPULATION',
@@ -121,6 +127,101 @@ function jt_require_super_admin(string $basePath = '../'): array
         );
     }
     return $user;
+}
+
+/**
+ * Enforce Court Admin authentication and valid assigned court scope.
+ *
+ * @return array<string, mixed>
+ */
+function jt_require_court_admin(string $basePath = '../'): array
+{
+    $user = jt_require_role([AppConfig::ROLE_COURT_ADMIN], $basePath);
+    $assignedCourtId = (int) ($user['court_id'] ?? 0);
+    if (!AccessControl::canAccessCourt($assignedCourtId, $user)) {
+        AccessControl::denyAccess(
+            'COURT_SCOPE_INVALID',
+            'Valid assigned court authority is required.',
+            $basePath
+        );
+    }
+    return $user;
+}
+
+/**
+ * Enforce Section Staff authentication and valid assigned court + section scope.
+ *
+ * @return array<string, mixed>
+ */
+function jt_require_section_staff(string $basePath = '../'): array
+{
+    $user = jt_require_role([AppConfig::ROLE_SECTION_STAFF], $basePath);
+    $assignedCourtId = (int) ($user['court_id'] ?? 0);
+    $assignedSectionId = (int) ($user['section_id'] ?? 0);
+    if (!AccessControl::canAccessSection($assignedSectionId, $assignedCourtId, $user)) {
+        AccessControl::denyAccess(
+            'SECTION_SCOPE_INVALID',
+            'Valid assigned court and section authority is required.',
+            $basePath
+        );
+    }
+    return $user;
+}
+
+/**
+ * Enforce Table Staff authentication and valid assigned court + section + table scope.
+ *
+ * @return array<string, mixed>
+ */
+function jt_require_table_staff(string $basePath = '../'): array
+{
+    $user = jt_require_role([AppConfig::ROLE_TABLE_STAFF], $basePath);
+    $assignedCourtId = (int) ($user['court_id'] ?? 0);
+    $assignedSectionId = (int) ($user['section_id'] ?? 0);
+    $assignedTableId = (int) ($user['table_id'] ?? 0);
+    if (!AccessControl::canAccessTable($assignedTableId, $assignedSectionId, $assignedCourtId, $user)) {
+        AccessControl::denyAccess(
+            'TABLE_SCOPE_INVALID',
+            'Valid assigned physical work table authority is required.',
+            $basePath
+        );
+    }
+    return $user;
+}
+
+/**
+ * Enforce Common Filing Staff authentication and valid district Common Filing scope.
+ *
+ * @return array<string, mixed>
+ */
+function jt_require_common_filing_staff(string $basePath = '../'): array
+{
+    $user = jt_require_role([AppConfig::ROLE_COMMON_FILING_STAFF], $basePath);
+    $assignedTableId = isset($user['table_id']) && $user['table_id'] !== null ? (int) $user['table_id'] : null;
+    if (!AccessControl::canAccessCommonFiling($assignedTableId, $user)) {
+        AccessControl::denyAccess(
+            'COMMON_FILING_SCOPE_INVALID',
+            'Valid Common Filing Section authority is required.',
+            $basePath
+        );
+    }
+    return $user;
+}
+
+/**
+ * Enforce any valid authenticated workspace role (used by shared profile page).
+ *
+ * @return array<string, mixed>
+ */
+function jt_require_workspace_user(string $basePath = '../'): array
+{
+    return jt_require_role([
+        AppConfig::ROLE_SUPER_ADMIN,
+        AppConfig::ROLE_COURT_ADMIN,
+        AppConfig::ROLE_SECTION_STAFF,
+        AppConfig::ROLE_TABLE_STAFF,
+        AppConfig::ROLE_COMMON_FILING_STAFF,
+    ], $basePath);
 }
 
 /**

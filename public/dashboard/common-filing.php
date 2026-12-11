@@ -1,6 +1,6 @@
 <?php
 /**
- * Minimal Protected Landing Page — Common Filing Staff (District-level Filing Section)
+ * JUDICIAL TRACK — Phase 04 Common Filing Staff Dashboard
  */
 
 declare(strict_types=1);
@@ -8,17 +8,176 @@ declare(strict_types=1);
 require_once __DIR__ . '/../../app/bootstrap.php';
 
 use JudicialTrack\Config\AppConfig;
+use JudicialTrack\Config\Database;
 use JudicialTrack\Core\AccessControl;
 use JudicialTrack\Middleware;
+use JudicialTrack\Models\WorkspaceRepository;
 
-$user = Middleware\jt_require_role([AppConfig::ROLE_COMMON_FILING_STAFF], '../');
-
+$user = Middleware\jt_require_common_filing_staff('../');
+$assignedSectionId = (int) $user['section_id'];
 $assignedTableId = isset($user['table_id']) && $user['table_id'] !== null ? (int) $user['table_id'] : null;
-if (!AccessControl::canAccessCommonFiling($assignedTableId, $user)) {
-    AccessControl::denyAccess('COMMON_FILING_SCOPE_INVALID', 'Valid Common Filing Section authority is required.', '../');
+
+$pdo = Database::getConnection();
+$wsRepo = new WorkspaceRepository($pdo);
+$overview = $wsRepo->getCommonFilingOverview($assignedSectionId, $assignedTableId);
+
+if ($overview === null) {
+    AccessControl::denyAccess('COMMON_FILING_NOT_FOUND', 'Common Filing Section configuration could not be located.', '../');
 }
 
-$landingHeading = 'Common Filing Staff Workspace';
-$scopeDescription = 'District-level Common Filing Section access serving incoming filing workflows across courts, without unrestricted access to court-internal administrative or judicial records.';
+$section = $overview['section'];
+$assignedTable = $overview['assigned_table'];
+$counts = $overview['counts'];
+$isTableScoped = $assignedTable !== null;
 
-require __DIR__ . '/../../app/views/role_landing.php';
+$pageTitle = 'Common Filing Workspace — JUDICIAL TRACK';
+$activeNav = 'dashboard';
+$basePath = '../';
+$breadcrumbs = [['label' => 'Dashboard']];
+
+require __DIR__ . '/../../includes/workspace_header.php';
+?>
+<div class="page-header">
+    <div>
+        <h1 class="page-header__title"><?php echo jt_escape((string) $section['section_name']); ?></h1>
+        <p class="page-header__subtitle">
+            District-Level Shared Filing Unit &middot; <span class="cell-code"><?php echo jt_escape((string) $section['section_code']); ?></span>
+        </p>
+    </div>
+    <div class="page-header__actions">
+        <a class="btn btn--outline btn--sm" href="../common-filing/courts.php">Court Directory</a>
+        <a class="btn btn--primary btn--sm" href="../common-filing/work-tables.php">
+            <?php echo $isTableScoped ? 'My Work Table' : 'Work Tables'; ?>
+        </a>
+    </div>
+</div>
+
+<!-- Common Filing Identity & Scope Context -->
+<section class="panel" aria-labelledby="cfs-ws-overview">
+    <div class="panel__header">
+        <div>
+            <h2 class="panel__title" id="cfs-ws-overview">Common Filing Assignment Context</h2>
+            <p class="panel__subtitle">Single shared district-level unit serving incoming filings across all courts</p>
+        </div>
+        <span class="badge <?php echo !empty($section['is_active']) ? 'badge--active' : 'badge--inactive'; ?>">
+            <?php echo !empty($section['is_active']) ? 'Active Section' : 'Inactive Section'; ?>
+        </span>
+    </div>
+    <div class="panel__body">
+        <div class="detail-grid">
+            <div class="detail-item">
+                <div class="detail-item__label">Common Filing Section</div>
+                <div class="detail-item__value">
+                    <?php echo jt_escape((string) $section['section_name']); ?>
+                    (<span class="cell-code"><?php echo jt_escape((string) $section['section_code']); ?></span>)
+                </div>
+            </div>
+            <div class="detail-item">
+                <div class="detail-item__label">Authenticated Employee</div>
+                <div class="detail-item__value">
+                    <?php echo jt_escape((string) ($user['full_name'] ?? '')); ?>
+                    (<?php echo jt_escape((string) ($user['employee_code'] ?? '')); ?>)
+                </div>
+            </div>
+            <div class="detail-item">
+                <div class="detail-item__label">Assignment Scope</div>
+                <div class="detail-item__value">
+                    <?php echo $isTableScoped ? 'Work Table-Scoped Common Filing Staff' : 'Section-Wide Common Filing Staff'; ?>
+                </div>
+            </div>
+            <div class="detail-item">
+                <div class="detail-item__label">Assigned Work Table</div>
+                <div class="detail-item__value">
+                    <?php if ($isTableScoped) : ?>
+                        <?php echo jt_escape((string) $assignedTable['table_name']); ?>
+                        (<span class="cell-code"><?php echo jt_escape((string) $assignedTable['table_code']); ?></span>)
+                    <?php else : ?>
+                        All tables within Common Filing Section
+                    <?php endif; ?>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- Permitted Summary Cards (Distinguishes Planned 33 Courts vs Actual Configured Courts) -->
+<section class="stat-grid <?php echo $isTableScoped ? 'stat-grid--2' : 'stat-grid--4'; ?>" aria-label="Common Filing Summary">
+    <article class="stat-card stat-card--gold">
+        <div class="stat-card__top">
+            <span class="stat-card__label">Planned District Coverage</span>
+            <span class="stat-card__icon" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10L12 4L21 10H3Z"/><path d="M6 10V18"/><path d="M12 10V18"/><path d="M18 10V18"/><path d="M3 20H21"/></svg>
+            </span>
+        </div>
+        <div class="stat-card__value"><?php echo AppConfig::PLANNED_COURTS_COUNT; ?></div>
+        <div class="stat-card__meta">Planned courts under Salem District Judiciary</div>
+    </article>
+
+    <article class="stat-card">
+        <div class="stat-card__top">
+            <span class="stat-card__label">Active Configured Courts</span>
+            <span class="stat-card__icon" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+            </span>
+        </div>
+        <div class="stat-card__value"><?php echo (int) $counts['active_courts']; ?></div>
+        <div class="stat-card__meta">Of <?php echo (int) $counts['configured_courts']; ?> database court record(s)</div>
+    </article>
+
+    <?php if (!$isTableScoped) : ?>
+        <article class="stat-card">
+            <div class="stat-card__top">
+                <span class="stat-card__label">Active Work Tables</span>
+                <span class="stat-card__icon" aria-hidden="true">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="5" rx="1"/><path d="M6 10v9"/><path d="M18 10v9"/><path d="M6 14h12"/></svg>
+                </span>
+            </div>
+            <div class="stat-card__value"><?php echo (int) $counts['active_work_tables']; ?></div>
+            <div class="stat-card__meta">Inside Common Filing Section</div>
+        </article>
+
+        <article class="stat-card">
+            <div class="stat-card__top">
+                <span class="stat-card__label">Common Filing Staff</span>
+                <span class="stat-card__icon" aria-hidden="true">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
+                </span>
+            </div>
+            <div class="stat-card__value"><?php echo (int) $counts['assigned_employees']; ?></div>
+            <div class="stat-card__meta">Active Common Filing personnel</div>
+        </article>
+    <?php endif; ?>
+</section>
+
+<!-- Future Filing Workflow Preparation (Phase 05+) -->
+<section class="panel" aria-labelledby="cfs-future-heading">
+    <div class="panel__header">
+        <div>
+            <h2 class="panel__title" id="cfs-future-heading">Planned Filing Workflow (Subsequent Phases)</h2>
+            <p class="panel__subtitle">This workspace establishes the authorised filing boundary prior to case bundle registration modules.</p>
+        </div>
+        <span class="badge badge--navy">Phase 04 Workspace Foundation</span>
+    </div>
+    <div class="panel__body">
+        <div class="future-modules-grid">
+            <div class="future-module-tile">
+                <div class="future-module-tile__title">Initial Case Registration</div>
+                <p class="future-module-tile__note">Register incoming case bundles with destination court selection from the Court Directory.</p>
+            </div>
+            <div class="future-module-tile">
+                <div class="future-module-tile__title">Temporary Case Numbering</div>
+                <p class="future-module-tile__note">Automated temporary case number generation prior to court scrutiny.</p>
+            </div>
+            <div class="future-module-tile">
+                <div class="future-module-tile__title">Bundle &amp; Document QR Codes</div>
+                <p class="future-module-tile__note">Unique QR code generation for each case bundle and every individual document.</p>
+            </div>
+            <div class="future-module-tile">
+                <div class="future-module-tile__title">Court Dispatch</div>
+                <p class="future-module-tile__note">Accountable dispatch of registered bundles to the assigned court without exposing court-internal records.</p>
+            </div>
+        </div>
+    </div>
+</section>
+<?php
+require __DIR__ . '/../../includes/workspace_footer.php';
