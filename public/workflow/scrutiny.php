@@ -120,6 +120,11 @@ require __DIR__ . '/../../includes/workspace_header.php';
                             <span class="badge badge--navy"><?php echo jt_escape($stageLabels[$st] ?? $st); ?></span>
                         </div>
 
+                        <div style="margin-top:0.55rem;display:flex;gap:0.5rem;flex-wrap:wrap;align-items:center;">
+                            <a class="btn btn--outline btn--xs" href="../cases/documents.php?case_id=<?php echo (int) $row['case_id']; ?>">Open Document Index &amp; Verify Documents</a>
+                            <a class="btn btn--outline btn--xs" href="../cases/detail.php?case_id=<?php echo (int) $row['case_id']; ?>">Open Case Dossier</a>
+                        </div>
+
                         <?php if ($canScrutiniseRow) : ?>
                             <form method="post" action="scrutiny.php" class="stack-form" style="margin-top:0.75rem;">
                                 <?php echo Csrf::field(); ?>

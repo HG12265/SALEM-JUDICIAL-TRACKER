@@ -12,6 +12,7 @@ use JudicialTrack\Config\Database;
 use JudicialTrack\Core\AccessControl;
 use JudicialTrack\Middleware;
 use JudicialTrack\Models\CaseWorkflowRepository;
+use JudicialTrack\Models\DocumentRepository;
 use JudicialTrack\Models\WorkspaceRepository;
 
 $user = Middleware\jt_require_common_filing_staff('../');
@@ -21,6 +22,7 @@ $assignedTableId = isset($user['table_id']) && $user['table_id'] !== null ? (int
 $pdo = Database::getConnection();
 $wsRepo = new WorkspaceRepository($pdo);
 $wfRepo = new CaseWorkflowRepository($pdo);
+$docRepo = new DocumentRepository($pdo);
 $overview = $wsRepo->getCommonFilingOverview($assignedSectionId, $assignedTableId);
 
 if ($overview === null) {
@@ -32,6 +34,7 @@ $assignedTable = $overview['assigned_table'];
 $counts = $overview['counts'];
 $isTableScoped = $assignedTable !== null;
 $caseCounters = $wfRepo->getRoleCaseCounters($user);
+$docCounters = $docRepo->getRoleDocumentCounters($user);
 
 $pageTitle = 'Common Filing Workspace — JUDICIAL TRACK';
 $activeNav = 'dashboard';
@@ -167,7 +170,9 @@ require __DIR__ . '/../../includes/workspace_header.php';
             <?php if (AccessControl::hasPermission(AppConfig::PERM_CASE_REGISTER, $user)) : ?>
                 <a class="btn btn--primary btn--xs" href="../cases/register.php">Register New Case</a>
             <?php endif; ?>
+            <a class="btn btn--outline btn--xs" href="../cases/reconciliation.php">Reconciliation (<?php echo (int) $docCounters['reconciliation_queue']; ?>)</a>
             <a class="btn btn--outline btn--xs" href="../cases/index.php">Registered Cases</a>
+            <a class="btn btn--outline btn--xs" href="../cases/lookup.php">QR Scanner</a>
             <?php if (AccessControl::hasPermission(AppConfig::PERM_CASE_QR_PRINT, $user)) : ?>
                 <a class="btn btn--outline btn--xs" href="../cases/labels.php">QR Labels</a>
             <?php endif; ?>
@@ -191,7 +196,7 @@ require __DIR__ . '/../../includes/workspace_header.php';
             <article class="stat-card">
                 <div class="stat-card__top"><span class="stat-card__label">Pending Outgoing Acknowledgements</span></div>
                 <div class="stat-card__value"><?php echo (int) $caseCounters['pending_outgoing']; ?></div>
-                <div class="stat-card__meta">Dispatched to Sealing &amp; awaiting receipt</div>
+                <div class="stat-card__meta"><?php echo (int) $docCounters['registered_documents']; ?> indexed doc(s) &middot; <?php echo (int) $docCounters['reconciliation_queue']; ?> awaiting reconciliation/labels</div>
             </article>
         </div>
     </div>

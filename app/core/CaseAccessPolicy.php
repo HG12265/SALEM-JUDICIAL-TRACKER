@@ -251,6 +251,153 @@ final class CaseAccessPolicy
     }
 
     /**
+     * Phase 06: Check whether user may view an individual document record within permitted scope.
+     *
+     * @param array<string, mixed> $user
+     * @param array<string, mixed> $docCaseBundleRow Joined case + bundle + document custody fields
+     * @param array<string, mixed>|null $activeMovement
+     */
+    public static function canViewDocument(array $user, array $docCaseBundleRow, ?array $activeMovement = null): bool
+    {
+        if (!AccessControl::hasPermission(AppConfig::PERM_DOCUMENT_VIEW, $user)) {
+            return false;
+        }
+
+        // First enforce parent case / bundle scope using bundle-level custody columns when aliased
+        $bundleScopeRow = $docCaseBundleRow;
+        if (array_key_exists('bundle_current_section_id', $docCaseBundleRow)) {
+            $bundleScopeRow['custody_status'] = $docCaseBundleRow['bundle_custody_status'] ?? 'IN_CUSTODY';
+            $bundleScopeRow['current_court_id'] = $docCaseBundleRow['bundle_current_court_id'] ?? null;
+            $bundleScopeRow['current_section_id'] = $docCaseBundleRow['bundle_current_section_id'];
+            $bundleScopeRow['current_table_id'] = $docCaseBundleRow['bundle_current_table_id'] ?? null;
+        }
+        if (self::canViewCase($user, $bundleScopeRow, $activeMovement)) {
+            return true;
+        }
+
+        // Also allow if the individual document itself is currently in user's custody (prepared for Phase 07)
+        $docCustody = [
+            'custody_status' => (string) ($docCaseBundleRow['doc_custody_status'] ?? 'IN_CUSTODY'),
+            'current_court_id' => $docCaseBundleRow['doc_current_court_id'] ?? null,
+            'current_section_id' => $docCaseBundleRow['doc_current_section_id'] ?? null,
+            'current_table_id' => $docCaseBundleRow['doc_current_table_id'] ?? null,
+        ];
+        if ((string) $docCustody['custody_status'] === 'IN_CUSTODY' && self::hasCustodyAuthority($user, $docCustody)) {
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
+     * Phase 06: Document registration (initial at Common Filing, supplementary/reconciliation at Bench Clerk).
+     *
+     * @param array<string, mixed> $user
+     * @param array<string, mixed> $bundle
+     */
+    public static function canRegisterDocument(array $user, array $bundle): bool
+    {
+        if (!AccessControl::hasPermission(AppConfig::PERM_DOCUMENT_REGISTER, $user)) {
+            return false;
+        }
+        if (!self::hasCustodyAuthority($user, $bundle)) {
+            return false;
+        }
+
+        $role = (string) ($user['role_code'] ?? '');
+        $secType = (string) ($user['section_type'] ?? '');
+        $stage = (string) ($bundle['registration_stage'] ?? '');
+
+        if ($role === AppConfig::ROLE_COMMON_FILING_STAFF && $secType === 'COMMON_FILING') {
+            return $stage === 'REGISTERED';
+        }
+
+        if (in_array($role, [AppConfig::ROLE_SECTION_STAFF, AppConfig::ROLE_TABLE_STAFF], true) && $secType === 'BENCH_CLERK') {
+            return $stage === 'INITIAL_REGISTRATION_COMPLETE';
+        }
+
+        return false;
+    }
+
+    /**
+     * Phase 06: Metadata editing / voiding restricted to DOCUMENT_EDIT_METADATA + current custody in CFS, Scrutiny, or Bench Clerk.
+     *
+     * @param array<string, mixed> $user
+     * @param array<string, mixed> $bundle
+     * @param array<string, mixed> $doc
+     */
+    public static function canEditDocumentMetadata(array $user, array $bundle, array $doc): bool
+    {
+        if (!AccessControl::hasPermission(AppConfig::PERM_DOCUMENT_EDIT_METADATA, $user)) {
+            return false;
+        }
+        if ((string) ($doc['document_status'] ?? '') === 'VOIDED') {
+            return false;
+        }
+
+        $secType = (string) ($user['section_type'] ?? '');
+        if (!in_array($secType, ['COMMON_FILING', 'SCRUTINY', 'BENCH_CLERK'], true)) {
+            return false;
+        }
+
+        if (self::hasCustodyAuthority($user, $bundle)) {
+            return true;
+        }
+
+        return self::hasCustodyAuthority($user, $doc);
+    }
+
+    /**
+     * Phase 06: Physical presence / label attachment verification authority.
+     *
+     * @param array<string, mixed> $user
+     * @param array<string, mixed> $bundle
+     */
+    public static function canVerifyDocuments(array $user, array $bundle): bool
+    {
+        if (!AccessControl::hasPermission(AppConfig::PERM_DOCUMENT_VERIFY, $user)) {
+            return false;
+        }
+        if (!self::hasCustodyAuthority($user, $bundle)) {
+            return false;
+        }
+
+        $secType = (string) ($user['section_type'] ?? '');
+        $role = (string) ($user['role_code'] ?? '');
+
+        if ($role === AppConfig::ROLE_COMMON_FILING_STAFF && $secType === 'COMMON_FILING') {
+            return true;
+        }
+
+        return in_array($secType, ['SCRUTINY', 'BENCH_CLERK'], true);
+    }
+
+    /**
+     * Phase 06: Bundle inventory reconciliation authority (Common Filing intake, Scrutiny, or Bench Clerk).
+     *
+     * @param array<string, mixed> $user
+     * @param array<string, mixed> $bundle
+     */
+    public static function canReconcileBundle(array $user, array $bundle): bool
+    {
+        if (!AccessControl::hasPermission(AppConfig::PERM_DOCUMENT_RECONCILE, $user)) {
+            return false;
+        }
+        if (!self::hasCustodyAuthority($user, $bundle)) {
+            return false;
+        }
+
+        $secType = (string) ($user['section_type'] ?? '');
+        $role = (string) ($user['role_code'] ?? '');
+
+        if ($role === AppConfig::ROLE_COMMON_FILING_STAFF && $secType === 'COMMON_FILING') {
+            return true;
+        }
+
+        return in_array($secType, ['SCRUTINY', 'BENCH_CLERK'], true);
+    }
+
+    /**
      * @param array<string, mixed> $user
      * @param array<string, mixed> $movement
      */

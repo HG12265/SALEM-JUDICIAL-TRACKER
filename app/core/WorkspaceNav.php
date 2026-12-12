@@ -77,9 +77,15 @@ final class WorkspaceNav
                         ],
                         [
                             'key' => 'case-lookup',
-                            'label' => 'QR Lookup',
+                            'label' => 'QR Scanner & Lookup',
                             'href' => $basePath . 'cases/lookup.php',
                             'icon' => self::icon('qr'),
+                        ],
+                        [
+                            'key' => 'reconciliation-queue',
+                            'label' => 'Reconciliation Queue',
+                            'href' => $basePath . 'cases/reconciliation.php',
+                            'icon' => self::icon('scrutiny'),
                         ],
                         [
                             'key' => 'movement-history',
@@ -231,10 +237,18 @@ final class WorkspaceNav
                     'icon' => self::icon('dispatch'),
                 ];
             }
+            if (AccessControl::hasPermission(AppConfig::PERM_DOCUMENT_RECONCILE, $user)) {
+                $filingItems[] = [
+                    'key' => 'reconciliation-queue',
+                    'label' => 'Reconciliation Queue',
+                    'href' => $basePath . 'cases/reconciliation.php',
+                    'icon' => self::icon('scrutiny'),
+                ];
+            }
             if (AccessControl::hasPermission(AppConfig::PERM_CASE_QR_LOOKUP, $user)) {
                 $filingItems[] = [
                     'key' => 'case-lookup',
-                    'label' => 'QR Lookup',
+                    'label' => 'QR Scanner & Lookup',
                     'href' => $basePath . 'cases/lookup.php',
                     'icon' => self::icon('qr'),
                 ];
@@ -415,10 +429,18 @@ final class WorkspaceNav
                     'icon' => self::icon('filing'),
                 ];
             }
+            if (AccessControl::hasPermission(AppConfig::PERM_DOCUMENT_RECONCILE, $user)) {
+                $items[] = [
+                    'key' => 'reconciliation-queue',
+                    'label' => 'Inventory Verification',
+                    'href' => $basePath . 'cases/reconciliation.php',
+                    'icon' => self::icon('scrutiny'),
+                ];
+            }
             if (AccessControl::hasPermission(AppConfig::PERM_CASE_QR_LOOKUP, $user)) {
                 $items[] = [
                     'key' => 'case-lookup',
-                    'label' => 'QR Lookup',
+                    'label' => 'QR Scanner & Lookup',
                     'href' => $basePath . 'cases/lookup.php',
                     'icon' => self::icon('qr'),
                 ];
@@ -451,6 +473,14 @@ final class WorkspaceNav
                     'label' => 'Case Search',
                     'href' => $basePath . 'cases/index.php',
                     'icon' => self::icon('court'),
+                ];
+            }
+            if (AccessControl::hasPermission(AppConfig::PERM_DOCUMENT_RECONCILE, $user)) {
+                $items[] = [
+                    'key' => 'reconciliation-queue',
+                    'label' => 'Reconciliation Queue',
+                    'href' => $basePath . 'cases/reconciliation.php',
+                    'icon' => self::icon('scrutiny'),
                 ];
             }
             $items[] = [

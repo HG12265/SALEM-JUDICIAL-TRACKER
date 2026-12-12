@@ -19,6 +19,7 @@ use JudicialTrack\Core\Validator;
 use JudicialTrack\Middleware;
 use JudicialTrack\Models\CaseConfigRepository;
 use JudicialTrack\Models\CaseWorkflowRepository;
+use JudicialTrack\Models\DocumentRepository;
 
 $user = Middleware\jt_require_auth('../');
 $caseId = Validator::positiveInt($_POST['case_id'] ?? $_GET['case_id'] ?? null);
@@ -29,6 +30,7 @@ if ($caseId === null) {
 $pdo = Database::getConnection();
 $wfRepo = new CaseWorkflowRepository($pdo);
 $cfgRepo = new CaseConfigRepository($pdo);
+$docRepo = new DocumentRepository($pdo);
 $ip = $_SERVER['REMOTE_ADDR'] ?? null;
 
 $errors = [];
@@ -151,6 +153,9 @@ $permPolicy = $canPermNum
 $qrSvg = BundleQrService::renderSvg((string) $case['qr_token']);
 $st = (string) $case['registration_stage'];
 $cu = (string) $case['custody_status'];
+$invStatus = (string) ($case['inventory_status'] ?? 'PENDING_RECONCILIATION');
+$invLabels = AppConfig::inventoryStatuses();
+$docSummary = $docRepo->computeBundleSummaryCounts((int) $case['bundle_id'], (int) $case['declared_document_count']);
 
 $custodyLocation = !empty($case['current_section_is_common'])
     ? (string) $case['current_section_name']
@@ -184,6 +189,9 @@ jt_require_shell_header($user, $headerVars);
         </p>
     </div>
     <div class="page-header__actions">
+        <?php if (AccessControl::hasPermission(AppConfig::PERM_DOCUMENT_VIEW, $user)) : ?>
+            <a class="btn btn--primary btn--sm" href="documents.php?case_id=<?php echo $caseId; ?>">Document Index (<?php echo (int) $docSummary['registered_total']; ?>)</a>
+        <?php endif; ?>
         <?php if (AccessControl::hasPermission(AppConfig::PERM_CASE_QR_PRINT, $user)) : ?>
             <a class="btn btn--outline btn--sm" href="label.php?bundle_id=<?php echo (int) $case['bundle_id']; ?>">Print Bundle QR Label</a>
         <?php endif; ?>
@@ -276,6 +284,35 @@ jt_require_shell_header($user, $headerVars);
         </div>
     </section>
 </div>
+
+<!-- Phase 06 Document Index & Inventory Readiness Card -->
+<?php if (AccessControl::hasPermission(AppConfig::PERM_DOCUMENT_VIEW, $user)) : ?>
+    <section class="panel" aria-labelledby="case-doc-index-card">
+        <div class="panel__header">
+            <div>
+                <h2 class="panel__title" id="case-doc-index-card">Document Inventory &amp; Index Readiness</h2>
+                <p class="panel__subtitle">
+                    Index v<?php echo (int) ($case['current_index_version'] ?? 0); ?>
+                    &middot; <span class="badge <?php echo $invStatus === 'RECONCILED_READY' ? 'badge--active' : ($invStatus === 'DISCREPANCY_OPEN' ? 'badge--danger' : 'badge--warn'); ?>"><?php echo jt_escape($invLabels[$invStatus] ?? $invStatus); ?></span>
+                </p>
+            </div>
+            <div class="panel__actions">
+                <a class="btn btn--primary btn--sm" href="documents.php?case_id=<?php echo $caseId; ?>">Open Document Index &amp; Actions</a>
+                <?php if (AccessControl::hasPermission(AppConfig::PERM_DOCUMENT_PRINT_QR, $user) && $docSummary['registered_total'] > 0) : ?>
+                    <a class="btn btn--outline btn--sm" href="doc-labels.php?bundle_id=<?php echo (int) $case['bundle_id']; ?>">Print Document QR Labels</a>
+                <?php endif; ?>
+            </div>
+        </div>
+        <div class="panel__body">
+            <div class="detail-grid">
+                <div><span class="detail-label">Inside Bundle / Declared</span><div class="detail-value"><?php echo (int) $docSummary['in_bundle_count']; ?> / <?php echo (int) $docSummary['declared_document_count']; ?></div></div>
+                <div><span class="detail-label">Registered Inventory &amp; Pages</span><div class="detail-value"><?php echo (int) $docSummary['registered_total']; ?> doc(s) (<?php echo (int) $docSummary['total_pages']; ?>p)</div></div>
+                <div><span class="detail-label">Labels Confirmed Attached</span><div class="detail-value"><?php echo (int) $docSummary['labels_confirmed_count']; ?> / <?php echo (int) $docSummary['qr_generated_count']; ?></div></div>
+                <div><span class="detail-label">Held Outside / Missing</span><div class="detail-value"><?php echo (int) $docSummary['outside_bundle_count']; ?> outside &middot; <?php echo (int) $docSummary['missing_count']; ?> missing</div></div>
+            </div>
+        </div>
+    </section>
+<?php endif; ?>
 
 <!-- Contextual Authorised Operational Actions -->
 <?php if ($canReceive || $canSeal || $canScrutinise || $canPermNum || $canDispatch) : ?>
@@ -403,7 +440,13 @@ jt_require_shell_header($user, $headerVars);
             <?php if ($canDispatch) : ?>
                 <div style="padding-top:1rem;border-top:1px solid var(--jt-border);">
                     <h3 class="action-card__title">Dispatch Bundle to Next Workflow Section</h3>
-                    <?php if ($nextDest['section'] === null) : ?>
+                    <?php if ($st === 'REGISTERED' && ($invStatus !== 'RECONCILED_READY' || empty($case['labels_attached_confirmed_at']))) : ?>
+                        <div class="admin-alert admin-alert--warn" role="alert">
+                            <span>
+                                Initial dispatch is locked until mandatory document indexing, inventory reconciliation against declared count (<?php echo (int) $case['declared_document_count']; ?>), and QR label attachment confirmation are completed in <a href="documents.php?case_id=<?php echo $caseId; ?>"><strong>Document Index</strong></a>.
+                            </span>
+                        </div>
+                    <?php elseif ($nextDest['section'] === null) : ?>
                         <div class="admin-alert admin-alert--error" role="alert">
                             <span>
                                 Missing required active section (<strong><?php echo jt_escape((string) $nextDest['target_type']); ?></strong>) under
@@ -587,6 +630,9 @@ jt_require_shell_header($user, $headerVars);
                                     </div>
                                     <?php if (!empty($m['dest_table_name'])) : ?>
                                         <div class="cell-secondary">Target Table: <?php echo jt_escape((string) $m['dest_table_name']); ?></div>
+                                    <?php endif; ?>
+                                    <?php if ((int) ($m['manifest_document_count'] ?? 0) > 0) : ?>
+                                        <div class="cell-secondary">Manifest: <?php echo (int) $m['manifest_document_count']; ?> doc(s) <?php echo !empty($m['inventory_receipt_note']) ? '(' . jt_escape((string) $m['inventory_receipt_note']) . ')' : ''; ?></div>
                                     <?php endif; ?>
                                 </td>
                                 <td>

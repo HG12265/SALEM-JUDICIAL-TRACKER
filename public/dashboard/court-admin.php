@@ -14,6 +14,7 @@ use JudicialTrack\Core\Validator;
 use JudicialTrack\Middleware;
 use JudicialTrack\Models\AuditRepository;
 use JudicialTrack\Models\CaseWorkflowRepository;
+use JudicialTrack\Models\DocumentRepository;
 use JudicialTrack\Models\WorkspaceRepository;
 
 $user = Middleware\jt_require_court_admin('../');
@@ -23,6 +24,7 @@ $pdo = Database::getConnection();
 $wsRepo = new WorkspaceRepository($pdo);
 $auditRepo = new AuditRepository($pdo);
 $wfRepo = new CaseWorkflowRepository($pdo);
+$docRepo = new DocumentRepository($pdo);
 
 $overview = $wsRepo->getCourtOverview($assignedCourtId);
 if ($overview === null) {
@@ -33,6 +35,7 @@ $court = $overview['court'];
 $counts = $overview['counts'];
 $courtAdmins = $overview['court_admins'];
 $caseCounters = $wfRepo->getRoleCaseCounters($user);
+$docCounters = $docRepo->getRoleDocumentCounters($user);
 $sections = $wsRepo->searchCourtSections($assignedCourtId, [], 8, 0)['rows'];
 $recentActivity = $auditRepo->searchAuditLogs([
     'court_id' => $assignedCourtId,
@@ -154,6 +157,7 @@ require __DIR__ . '/../../includes/workspace_header.php';
             <p class="panel__subtitle">Read-only case bundle counts strictly assigned to <?php echo jt_escape((string) $court['court_name']); ?></p>
         </div>
         <div class="org-tree__controls">
+            <a class="btn btn--outline btn--xs" href="../cases/reconciliation.php">Reconciliation (<?php echo (int) $docCounters['reconciliation_queue']; ?>)</a>
             <a class="btn btn--outline btn--xs" href="../movements/history.php">Movement History</a>
             <a class="btn btn--primary btn--xs" href="../cases/index.php">View Court Cases</a>
         </div>
@@ -178,7 +182,7 @@ require __DIR__ . '/../../includes/workspace_header.php';
             <article class="stat-card stat-card--gold">
                 <div class="stat-card__top"><span class="stat-card__label">Registration Complete</span></div>
                 <div class="stat-card__value"><?php echo (int) $caseCounters['registration_complete']; ?></div>
-                <div class="stat-card__meta">In Bench Clerk working custody</div>
+                <div class="stat-card__meta"><?php echo (int) $docCounters['registered_documents']; ?> indexed document(s) in court</div>
             </article>
         </div>
     </div>

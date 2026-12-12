@@ -12,10 +12,11 @@
 - **Phase 03 (Completed):** Super Admin Dashboard (`Administration Overview`), collapsible dark navy sidebar & topbar, Court Management & Court Detail, Court-Specific Section Management (including informational Steno classifications), District Common Filing Section Management, Physical Work Table Management, Employee & User Account Management, Roles & Permissions matrix, Transactional Staff Assignments & Transfers, Expandable Organisation Hierarchy Tree, Read-only Administrative Activity Logs, and Login History.
 - **Phase 04 (Completed):** Role-aware workspace layout (`WorkspaceNav`, `includes/workspace_header.php`, `includes/workspace_footer.php`), scoped `WorkspaceRepository`, and complete database-driven operational dashboards for `COURT_ADMIN` (`public/court/*`), `SECTION_STAFF` (`public/section/*`), `TABLE_STAFF` (`public/table/*`), and `COMMON_FILING_STAFF` (`public/common-filing/*`), plus shared scoped `My Profile` (`public/workspace/profile.php`).
 - **Phase 05 (Completed):** Configurable case categories, case types, and temporary/permanent numbering policies (`public/admin/case-config.php`), Common Filing case bundle registration (`public/cases/register.php`), offline local SVG/PNG QR generation via `chillerlan/php-qrcode` (`BundleQrService`), printable standard & compact bundle QR labels (`public/cases/label.php`, `labels.php`), authenticated read-only QR lookup (`public/cases/lookup.php`), scoped case search & workflow timeline dossier (`public/cases/index.php`, `detail.php`), transactional movement engine with explicit receipt acknowledgement & discrepancy reporting (`public/movements/*`), and initial court workflows for Sealing (`public/workflow/sealing*.php`), Scrutiny verification & permanent numbering (`public/workflow/scrutiny*.php`, `permanent-numbering.php`), and Bench Clerk working custody (`public/workflow/bench-clerk.php`).
+- **Phase 06 (Completed):** Configurable document categories & types (`public/admin/document-config.php`), individual/batch/copy/supplementary document registration & dynamic index (`public/cases/documents.php`), individual document QR identities (`JT-DOC-...`, `JTD.` opaque tokens) & batch/single printable QR labels (`public/cases/doc-labels.php`, `doc-qr-image.php`), immutable metadata revisions & frozen index version snapshots (`public/cases/document-detail.php`, `index-versions.php`), label attachment confirmation & legacy/initial inventory reconciliation (`public/cases/reconciliation.php`), bundle movement manifest integration, Scrutiny document verification gates, and unified browser camera + offline local image QR scanner (`public/cases/lookup.php`, `public/api/qr-lookup.php`, locally bundled `public/assets/js/vendor/jsQR.js`).
 
 ## Finalised Technology Stack
 
-- **Frontend:** HTML5, CSS3, Vanilla JavaScript (zero external frameworks or CDN dependencies)
+- **Frontend:** HTML5, CSS3, Vanilla JavaScript + locally bundled `jsQR.js` fallback for browser QR scanning (zero external CDN dependencies)
 - **Backend:** Core PHP (`>= 8.1`; tested on PHP 8.3.37)
 - **Local QR Library:** `chillerlan/php-qrcode:^5.0` via Composer (`vendor/autoload.php`, zero remote APIs)
 - **Database:** PostgreSQL (`>= 14`; verified installed PostgreSQL 16)
@@ -146,6 +147,8 @@ Migrations tracked in `schema_migrations`:
 6. `006_phase05_case_workflow.sql` — Phase 05 case categories, case types, numbering policies/sequences, cases, parties, bundles, immutable number history, bundle movements & events, sealing records, scrutiny records, sequences, and immutability/custody triggers.
 7. `007_phase05_permissions_and_seeds.sql` — Phase 05 action permissions, role mappings, configurable demo categories/types (`CIVIL`, `CRIMINAL`, `DEMO-*`), and default development temporary numbering policy (`TMP`).
 8. `008_phase05_grant_section_table_case_view.sql` — Grants scoped `CASE_VIEW_COURT` permission to `SECTION_STAFF` and `TABLE_STAFF` for section/table-filtered case views.
+9. `009_phase06_document_tracking.sql` — Extends `case_bundles` (`inventory_status`, `current_index_version`, label attachment audit columns) & `bundle_movements` (`index_version_id`, `manifest_document_count`, `inventory_receipt_note`); adds `document_categories`, `document_types`, `case_documents`, `document_revisions`, `document_index_versions`, `document_index_version_items`, `bundle_movement_manifest_items`, `document_verification_records`, `bundle_inventory_checks`, `bundle_inventory_check_items`, `document_custody_events`, `seq_document_ref`, QR collision triggers, and append-only immutability triggers.
+10. `010_phase06_permissions_and_seeds.sql` — Phase 06 action permissions (`DOCUMENT_*`), least-privilege grants, and configurable development document categories & types.
 
 ### 3a. Install Local Composer QR Dependency
 
@@ -237,10 +240,18 @@ php tests/run_phase03_tests.php
 php tests/run_phase03_render_and_security_tests.php
 php tests/run_phase04_tests.php
 php tests/run_phase05_tests.php
+php tests/run_phase06_tests.php
 ```
 
-## Known Limitations (Phase 05 Scope)
+## Phase 06 Manual E2E & Camera Scanning Notes
 
-- **Not Ready for Live Court Operation Yet:** Phase 05 tracks primary case bundles and initial intake (`Common Filing -> Sealing -> Scrutiny -> Bench Clerk`) with declared document counts only. Individual document registration/indexing, per-document QR codes, mobile/browser camera QR scanning (Phase 06), and general section-to-section/table-to-table/hearing/return workflows (Phase 07+) are intentionally not yet implemented.
-- **No Unconfirmed Official Case Formats:** Seeded `CIVIL`/`CRIMINAL`/`DEMO-*` case types and `TMP/YYYY/000001` temporary sequence format are configurable development defaults; actual official numbering rules and court structures must be configured by the Super Admin.
+1. **Camera Scanning & HTTPS Requirement:** Live browser camera access (`navigator.mediaDevices.getUserMedia`) works on `http://localhost:8000` during local testing and requires trusted HTTPS for mobile/LAN court IP access. Never bypass browser security restrictions; local QR image decoding and manual reference entry always remain available.
+2. **Mandatory Initial Workflow (New Cases):** After Common Filing registers a case, open **Document Index**, register all physical documents (`Original` / copies), print individual/batch QR labels (`doc-labels.php`), confirm physical label attachment, and run **Inventory Reconciliation** before dispatching to Sealing.
+3. **Legacy Phase 05 Bundles:** Existing bundles default to `PENDING_RECONCILIATION` with permanent case numbers, bundle QR tokens, and custody preserved. Authorised Bench Clerk custodians can open `/cases/reconciliation.php` -> **Open Document Index & Reconcile** to register physically present documents and resolve discrepancies without inventing placeholder entries.
+
+## Known Limitations (Phase 06 Scope)
+
+- **Workflow Boundaries:** Phase 06 covers document registration, QR tracking, reconciliation, camera scanning, and initial workflow integration. General independent document transfers, Court Hall hearings, Copy Section / Steno / ADR / Record Section / Store Room workflows, and full judicial analytics belong to Phases 07+.
+- **Physical Storage / Digital Separation:** Phase 06 tracks physical document metadata, presence, and location only (`NONE` digital availability by default); mandatory PDF uploads/OCR are deferred pending confirmed digital policy.
+- **No Unconfirmed Official Taxonomies:** Default document categories/types and label dimensions (`standard` 95x55mm / `compact` 65x36mm) are configurable examples.
 - **Environment:** Production deployments must run behind HTTPS with `SESSION_SECURE_COOKIE=true` and `APP_ENV=production` configured in `.env`.

@@ -155,7 +155,7 @@ final class CaseWorkflowRepository
             $bndSeq = (int) $this->pdo->query("SELECT nextval('seq_bundle_ref')")->fetchColumn();
             $internalRef = sprintf('JT-CASE-%d-%06d', $filingYear, $caseSeq);
             $bundleRef = sprintf('JT-BND-%d-%06d', $filingYear, $bndSeq);
-            $qrToken = BundleQrService::generateOpaqueToken();
+            $qrToken = BundleQrService::generateBundleQrToken();
 
             // Resolve temporary case number inside transaction
             if ($tempMode === 'AUTO_SEQUENCE') {
@@ -250,6 +250,7 @@ final class CaseWorkflowRepository
                     declared_document_count,
                     declared_page_count,
                     custody_status,
+                    inventory_status,
                     current_court_id,
                     current_section_id,
                     current_table_id,
@@ -262,6 +263,7 @@ final class CaseWorkflowRepository
                     :doc_count,
                     :page_count,
                     'IN_CUSTODY',
+                    'PENDING_REGISTRATION',
                     NULL,
                     :sec_id,
                     :tbl_id,
@@ -489,6 +491,8 @@ final class CaseWorkflowRepository
                 cb.bundle_reference,
                 cb.declared_document_count,
                 cb.custody_status,
+                cb.inventory_status,
+                cb.current_index_version,
                 cb.current_court_id,
                 cb.current_section_id,
                 cb.current_table_id,
@@ -832,6 +836,26 @@ final class CaseWorkflowRepository
                 return ['success' => false, 'errors' => ['Bundle is not in a dispatch-ready workflow stage.']];
             }
 
+            // Phase 06 mandatory document inventory & label attachment readiness guard on initial dispatch
+            $invStatus = (string) ($row['inventory_status'] ?? 'PENDING_RECONCILIATION');
+            if ($stage === 'REGISTERED') {
+                if ($invStatus !== 'RECONCILED_READY' || empty($row['labels_attached_confirmed_at'])) {
+                    Database::rollbackOrRestoreSavepoint($this->pdo, $sp);
+                    return [
+                        'success' => false,
+                        'errors' => [
+                            'Initial dispatch is blocked until all physical documents are registered, reconciled with the declared document count, and QR label attachment is explicitly confirmed.',
+                        ],
+                    ];
+                }
+            } elseif ($invStatus === 'DISCREPANCY_OPEN') {
+                Database::rollbackOrRestoreSavepoint($this->pdo, $sp);
+                return [
+                    'success' => false,
+                    'errors' => ['Dispatch blocked: an unresolved document inventory discrepancy exists on this bundle.'],
+                ];
+            }
+
             // Validate destination court & section strictly belong to the concerned court and match expected section_type
             $destStmt = $this->pdo->prepare(<<<'SQL'
                 SELECT s.id, s.court_id, s.section_type, s.section_name, s.is_common, s.is_active, c.is_active AS court_is_active, c.court_name
@@ -871,17 +895,40 @@ final class CaseWorkflowRepository
             $movSeq = (int) $this->pdo->query("SELECT nextval('seq_movement_ref')")->fetchColumn();
             $movRef = sprintf('JT-MOV-%s-%06d', date('Y'), $movSeq);
 
+            // Capture latest document index version & bundle inventory manifest
+            $verRowStmt = $this->pdo->prepare('SELECT id FROM document_index_versions WHERE bundle_id = :bid ORDER BY version_number DESC LIMIT 1');
+            $verRowStmt->execute(['bid' => $bundleId]);
+            $indexVerId = $verRowStmt->fetchColumn();
+
+            $docsStmt = $this->pdo->prepare(<<<'SQL'
+                SELECT * FROM case_documents
+                WHERE bundle_id = :bid AND document_status IN ('ACTIVE', 'SUPPLEMENTARY')
+                FOR UPDATE
+            SQL);
+            $docsStmt->execute(['bid' => $bundleId]);
+            $bundleDocs = $docsStmt->fetchAll();
+
+            $includedDocs = [];
+            foreach ($bundleDocs as $bd) {
+                if (in_array((string) $bd['physical_presence_status'], ['CONFIRMED_IN_BUNDLE', 'UNVERIFIED'], true)
+                    && (string) $bd['custody_status'] === 'IN_CUSTODY') {
+                    $includedDocs[] = $bd;
+                }
+            }
+
             $insMov = $this->pdo->prepare(<<<'SQL'
                 INSERT INTO bundle_movements (
                     movement_reference, case_id, bundle_id,
                     origin_court_id, origin_section_id, origin_table_id,
                     destination_court_id, destination_section_id, destination_table_id,
-                    movement_purpose, movement_status, dispatched_by, dispatch_remarks
+                    movement_purpose, movement_status, dispatched_by, dispatch_remarks,
+                    index_version_id, manifest_document_count
                 ) VALUES (
                     :ref, :case_id, :bundle_id,
                     :o_court, :o_sec, :o_tbl,
                     :d_court, :d_sec, :d_tbl,
-                    :purpose, 'DISPATCHED', :dispatched_by, :remarks
+                    :purpose, 'DISPATCHED', :dispatched_by, :remarks,
+                    :index_ver_id, :manifest_cnt
                 )
                 RETURNING id
             SQL);
@@ -897,8 +944,66 @@ final class CaseWorkflowRepository
             $insMov->bindValue(':purpose', $expected['purpose'], PDO::PARAM_STR);
             $insMov->bindValue(':dispatched_by', $actorUserId, PDO::PARAM_INT);
             $insMov->bindValue(':remarks', $dispatchRemarks, $dispatchRemarks === null ? PDO::PARAM_NULL : PDO::PARAM_STR);
+            $insMov->bindValue(':index_ver_id', $indexVerId !== false ? (int) $indexVerId : null, $indexVerId !== false ? PDO::PARAM_INT : PDO::PARAM_NULL);
+            $insMov->bindValue(':manifest_cnt', count($includedDocs), PDO::PARAM_INT);
             $insMov->execute();
             $movementId = (int) $insMov->fetchColumn();
+
+            if ($bundleDocs !== []) {
+                $insMan = $this->pdo->prepare(<<<'SQL'
+                    INSERT INTO bundle_movement_manifest_items (
+                        movement_id, document_id, included_in_dispatch, presence_at_dispatch, receipt_status, remarks
+                    ) VALUES (:mid, :did, :inc, :pres, :rst, :rem)
+                SQL);
+                $updDocTransit = $this->pdo->prepare(<<<'SQL'
+                    UPDATE case_documents
+                    SET custody_status = 'IN_TRANSIT', physical_presence_status = 'IN_TRANSIT'
+                    WHERE id = :did
+                SQL);
+                $insDocEvt = $this->pdo->prepare(<<<'SQL'
+                    INSERT INTO document_custody_events (
+                        document_id, case_id, bundle_id, bundle_movement_id, event_type,
+                        from_court_id, from_section_id, from_table_id,
+                        to_court_id, to_section_id, to_table_id, actor_user_id, remarks
+                    ) VALUES (
+                        :did, :cid, :bid, :mid, 'DISPATCHED_WITH_BUNDLE',
+                        :fc, :fs, :ft, :tc, :ts, :tt, :actor, :remarks
+                    )
+                SQL);
+
+                foreach ($bundleDocs as $bd) {
+                    $did = (int) $bd['id'];
+                    $origPres = (string) $bd['physical_presence_status'];
+                    $isInc = in_array($origPres, ['CONFIRMED_IN_BUNDLE', 'UNVERIFIED'], true)
+                        && (string) $bd['custody_status'] === 'IN_CUSTODY';
+
+                    $insMan->execute([
+                        'mid' => $movementId,
+                        'did' => $did,
+                        'inc' => $isInc ? 1 : 0,
+                        'pres' => $origPres,
+                        'rst' => $isInc ? 'PENDING' : 'EXCLUDED',
+                        'rem' => $isInc ? 'Accompanying bundle movement' : "Excluded from transit ({$origPres})",
+                    ]);
+
+                    if ($isInc) {
+                        $updDocTransit->execute(['did' => $did]);
+                        $insDocEvt->bindValue(':did', $did, PDO::PARAM_INT);
+                        $insDocEvt->bindValue(':cid', (int) $row['case_id'], PDO::PARAM_INT);
+                        $insDocEvt->bindValue(':bid', $bundleId, PDO::PARAM_INT);
+                        $insDocEvt->bindValue(':mid', $movementId, PDO::PARAM_INT);
+                        $insDocEvt->bindValue(':fc', $bd['current_court_id'] !== null ? (int) $bd['current_court_id'] : null, $bd['current_court_id'] === null ? PDO::PARAM_NULL : PDO::PARAM_INT);
+                        $insDocEvt->bindValue(':fs', (int) $bd['current_section_id'], PDO::PARAM_INT);
+                        $insDocEvt->bindValue(':ft', $bd['current_table_id'] !== null ? (int) $bd['current_table_id'] : null, $bd['current_table_id'] === null ? PDO::PARAM_NULL : PDO::PARAM_INT);
+                        $insDocEvt->bindValue(':tc', $respCourtId, PDO::PARAM_INT);
+                        $insDocEvt->bindValue(':ts', $destinationSectionId, PDO::PARAM_INT);
+                        $insDocEvt->bindValue(':tt', $destinationTableId, $destinationTableId === null ? PDO::PARAM_NULL : PDO::PARAM_INT);
+                        $insDocEvt->bindValue(':actor', $actorUserId, PDO::PARAM_INT);
+                        $insDocEvt->bindValue(':remarks', "Dispatched with bundle ({$movRef}); custody IN TRANSIT.", PDO::PARAM_STR);
+                        $insDocEvt->execute();
+                    }
+                }
+            }
 
             // Preserve last acknowledged location; mark bundle IN_TRANSIT
             $this->pdo->prepare("UPDATE case_bundles SET custody_status = 'IN_TRANSIT' WHERE id = :id")
@@ -993,18 +1098,89 @@ final class CaseWorkflowRepository
                 ? (int) $movement['destination_table_id']
                 : (isset($user['table_id']) && $user['table_id'] !== null ? (int) $user['table_id'] : null);
 
+            $invReceiptNote = ((int) ($movement['manifest_document_count'] ?? 0) === 0)
+                ? 'LEGACY_NO_INDEX'
+                : ((string) $movement['movement_purpose'] === 'SEALING_TO_SCRUTINY' ? 'SEALED_UNOPENED' : 'PARTIAL_OR_UNVERIFIED');
+
             $updMov = $this->pdo->prepare(<<<'SQL'
                 UPDATE bundle_movements
                 SET movement_status = 'RECEIVED',
                     received_by = :rec_by,
                     received_at = CURRENT_TIMESTAMP,
-                    receipt_remarks = :remarks
+                    receipt_remarks = :remarks,
+                    inventory_receipt_note = :inv_note
                 WHERE id = :id
             SQL);
             $updMov->bindValue(':rec_by', $actorUserId, PDO::PARAM_INT);
             $updMov->bindValue(':remarks', $receiptRemarks, $receiptRemarks === null ? PDO::PARAM_NULL : PDO::PARAM_STR);
+            $updMov->bindValue(':inv_note', $invReceiptNote, PDO::PARAM_STR);
             $updMov->bindValue(':id', $movementId, PDO::PARAM_INT);
             $updMov->execute();
+
+            // Update custody ONLY for manifest documents actually accompanying this bundle;
+            // keep individual presence as UNVERIFIED until explicitly verified (never falsely auto-verified on parcel receipt).
+            $manStmt = $this->pdo->prepare(<<<'SQL'
+                SELECT bmmi.id AS manifest_item_id, bmmi.document_id, d.current_court_id, d.current_section_id, d.current_table_id
+                FROM bundle_movement_manifest_items bmmi
+                INNER JOIN case_documents d ON d.id = bmmi.document_id
+                WHERE bmmi.movement_id = :mid AND bmmi.included_in_dispatch = TRUE
+                FOR UPDATE OF d
+            SQL);
+            $manStmt->execute(['mid' => $movementId]);
+            $manItems = $manStmt->fetchAll();
+
+            if ($manItems !== []) {
+                $manReceiptStatus = (string) $movement['movement_purpose'] === 'SEALING_TO_SCRUTINY'
+                    ? 'RECEIVED_UNVERIFIED_SEALED'
+                    : 'RECEIVED_WITH_BUNDLE';
+                $updMan = $this->pdo->prepare('UPDATE bundle_movement_manifest_items SET receipt_status = :rst WHERE id = :id');
+                $updDocLoc = $this->pdo->prepare(<<<'SQL'
+                    UPDATE case_documents
+                    SET custody_status = 'IN_CUSTODY',
+                        physical_presence_status = 'UNVERIFIED',
+                        current_court_id = :c_id,
+                        current_section_id = :s_id,
+                        current_table_id = :t_id,
+                        current_custodian_user_id = :cust_id
+                    WHERE id = :did
+                SQL);
+                $insDocRecEvt = $this->pdo->prepare(<<<'SQL'
+                    INSERT INTO document_custody_events (
+                        document_id, case_id, bundle_id, bundle_movement_id, event_type,
+                        from_court_id, from_section_id, from_table_id,
+                        to_court_id, to_section_id, to_table_id, actor_user_id, remarks
+                    ) VALUES (
+                        :did, :cid, :bid, :mid, 'RECEIVED_WITH_BUNDLE',
+                        :fc, :fs, :ft, :tc, :ts, :tt, :actor, :remarks
+                    )
+                SQL);
+
+                foreach ($manItems as $mi) {
+                    $did = (int) $mi['document_id'];
+                    $updMan->execute(['rst' => $manReceiptStatus, 'id' => (int) $mi['manifest_item_id']]);
+
+                    $updDocLoc->bindValue(':c_id', (int) $movement['destination_court_id'], PDO::PARAM_INT);
+                    $updDocLoc->bindValue(':s_id', (int) $movement['destination_section_id'], PDO::PARAM_INT);
+                    $updDocLoc->bindValue(':t_id', $destTableId, $destTableId === null ? PDO::PARAM_NULL : PDO::PARAM_INT);
+                    $updDocLoc->bindValue(':cust_id', $actorUserId, PDO::PARAM_INT);
+                    $updDocLoc->bindValue(':did', $did, PDO::PARAM_INT);
+                    $updDocLoc->execute();
+
+                    $insDocRecEvt->bindValue(':did', $did, PDO::PARAM_INT);
+                    $insDocRecEvt->bindValue(':cid', (int) $movement['case_id'], PDO::PARAM_INT);
+                    $insDocRecEvt->bindValue(':bid', $bundleId, PDO::PARAM_INT);
+                    $insDocRecEvt->bindValue(':mid', $movementId, PDO::PARAM_INT);
+                    $insDocRecEvt->bindValue(':fc', $mi['current_court_id'] !== null ? (int) $mi['current_court_id'] : null, $mi['current_court_id'] === null ? PDO::PARAM_NULL : PDO::PARAM_INT);
+                    $insDocRecEvt->bindValue(':fs', (int) $mi['current_section_id'], PDO::PARAM_INT);
+                    $insDocRecEvt->bindValue(':ft', $mi['current_table_id'] !== null ? (int) $mi['current_table_id'] : null, $mi['current_table_id'] === null ? PDO::PARAM_NULL : PDO::PARAM_INT);
+                    $insDocRecEvt->bindValue(':tc', (int) $movement['destination_court_id'], PDO::PARAM_INT);
+                    $insDocRecEvt->bindValue(':ts', (int) $movement['destination_section_id'], PDO::PARAM_INT);
+                    $insDocRecEvt->bindValue(':tt', $destTableId, $destTableId === null ? PDO::PARAM_NULL : PDO::PARAM_INT);
+                    $insDocRecEvt->bindValue(':actor', $actorUserId, PDO::PARAM_INT);
+                    $insDocRecEvt->bindValue(':remarks', "Received under bundle movement {$movement['movement_reference']} (individual content verification remains pending).", PDO::PARAM_STR);
+                    $insDocRecEvt->execute();
+                }
+            }
 
             $updBnd = $this->pdo->prepare(<<<'SQL'
                 UPDATE case_bundles
@@ -1356,6 +1532,27 @@ final class CaseWorkflowRepository
             if ($row === null || !CaseAccessPolicy::canAssignPermanentNumber($user, $row)) {
                 Database::rollbackOrRestoreSavepoint($this->pdo, $sp);
                 return ['success' => false, 'errors' => ['Permanent number assignment requires Scrutiny custody, verified scrutiny status, and no existing permanent number.']];
+            }
+
+            // Phase 06 permanent numbering guard for indexed/non-legacy cases
+            if ((string) ($row['inventory_status'] ?? 'PENDING_RECONCILIATION') === 'DISCREPANCY_OPEN') {
+                Database::rollbackOrRestoreSavepoint($this->pdo, $sp);
+                return ['success' => false, 'errors' => ['Permanent numbering is blocked: resolve open document inventory discrepancies first.']];
+            }
+            $unverifiedDocsStmt = $this->pdo->prepare(<<<'SQL'
+                SELECT COUNT(*)
+                FROM case_documents
+                WHERE bundle_id = :bid
+                  AND document_status IN ('ACTIVE', 'SUPPLEMENTARY')
+                  AND physical_presence_status IN ('UNVERIFIED', 'MISSING', 'PENDING_INCLUSION')
+            SQL);
+            $unverifiedDocsStmt->execute(['bid' => $bundleId]);
+            if ((int) $unverifiedDocsStmt->fetchColumn() > 0) {
+                Database::rollbackOrRestoreSavepoint($this->pdo, $sp);
+                return [
+                    'success' => false,
+                    'errors' => ['Permanent numbering is blocked until all indexed physical documents in Scrutiny are individually verified without missing items.'],
+                ];
             }
 
             $courtId = (int) $row['current_responsible_court_id'];
@@ -1859,6 +2056,9 @@ final class CaseWorkflowRepository
                 cb.declared_document_count,
                 cb.declared_page_count,
                 cb.custody_status,
+                cb.inventory_status,
+                cb.current_index_version,
+                cb.labels_attached_confirmed_at,
                 cb.current_court_id,
                 cb.current_section_id,
                 cb.current_table_id,

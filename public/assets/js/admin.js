@@ -621,6 +621,53 @@
         }
     }
 
+    function initBatchDocumentRows() {
+        var selectAll = document.getElementById('select-all-docs');
+        if (selectAll) {
+            selectAll.addEventListener('change', function () {
+                document.querySelectorAll('.doc-select-cb').forEach(function (cb) {
+                    cb.checked = selectAll.checked;
+                });
+            });
+        }
+
+        var container = document.getElementById('batch-doc-rows');
+        var addBtn = document.getElementById('add-batch-doc-row-btn');
+        if (!container || !addBtn) {
+            return;
+        }
+
+        addBtn.addEventListener('click', function () {
+            var firstRow = container.querySelector('[data-batch-doc-row]');
+            if (!firstRow) {
+                return;
+            }
+            var clone = firstRow.cloneNode(true);
+            clone.querySelectorAll('input').forEach(function (inp) {
+                if (inp.type === 'number') {
+                    inp.value = '1';
+                } else if (inp.type !== 'hidden') {
+                    inp.value = '';
+                }
+            });
+            clone.querySelectorAll('select').forEach(function (sel) {
+                sel.selectedIndex = 0;
+            });
+            container.appendChild(clone);
+        });
+
+        container.addEventListener('click', function (event) {
+            var rem = event.target.closest('[data-remove-batch-doc]');
+            if (!rem) {
+                return;
+            }
+            var row = rem.closest('[data-batch-doc-row]');
+            if (row && container.querySelectorAll('[data-batch-doc-row]').length > 1) {
+                row.remove();
+            }
+        });
+    }
+
     function init() {
         initSidebar();
         initProfileMenu();
@@ -630,6 +677,7 @@
         initDependentOrgForms();
         initPasswordHelpers();
         initCaseRegistrationForm();
+        initBatchDocumentRows();
     }
 
     if (document.readyState === 'loading') {

@@ -1,4 +1,4 @@
-# JUDICIAL TRACK — PostgreSQL Database Schema (Phase 05)
+# JUDICIAL TRACK — PostgreSQL Database Schema (Phase 06)
 
 Central database name: `judicial_track`  
 Timestamps: Stored as `TIMESTAMPTZ` (timezone-aware instants; displayed in `Asia/Kolkata`).
@@ -37,3 +37,14 @@ Timestamps: Stored as `TIMESTAMPTZ` (timezone-aware instants; displayed in `Asia
 18. **`case_number_history`** — Append-only historical log of temporary and permanent case number assignments (`trg_case_number_history_immutable`).
 19. **`bundle_movements` & `bundle_movement_events`** — Reusable custody movement engine (`DISPATCHED`, `RECEIVED`, `EXCEPTION_PENDING_REVIEW`) enforcing at most one unresolved movement per bundle (`uq_bundle_movements_single_active`) and append-only event logs (`trg_bundle_movement_events_immutable`).
 20. **`bundle_sealing_records` & `case_scrutiny_records`** — Physical sealing confirmations and preserved chronological manual scrutiny findings / deficiencies.
+
+## Phase 06 Individual Document Tracking, Index Versions & Reconciliation Tables
+
+21. **`document_categories` & `document_types`** — Configurable document classifications; deactivated entries stay visible on historical documents but blocked for new registrations.
+22. **`case_documents`** — Individual physical documents & separately tracked copies (`JT-DOC-YYYY-...`, `JTD.<48-hex>` opaque QR token, `physical_copy_type`, `source_document_id`, `physical_presence_status`, `custody_status`, `digital_availability_status`, `confidentiality_level`, `is_supplementary`, `label_attached_confirmed`). Cross-checked by `trg_validate_document_integrity` & `trg_prevent_bundle_doc_qr_collision`.
+23. **`document_revisions`** — Immutable append-only JSONB metadata revision history (`change_reason`, previous/revised values).
+24. **`document_index_versions` & `document_index_version_items`** — Append-only frozen historical snapshots of each bundle's document index (`trg_doc_index_versions_immutable`, `trg_doc_index_version_items_immutable`).
+25. **`bundle_movement_manifest_items`** — Links each `bundle_movements` transaction (`index_version_id`, `manifest_document_count`) to included/excluded individual documents.
+26. **`document_verification_records`** — Physical document presence checks, page-count mismatch records, and label attachment confirmations.
+27. **`bundle_inventory_checks` & `bundle_inventory_check_items`** — Reconciliation checks (Common Filing intake, legacy Phase 05 reconciliation, Scrutiny verification, and audited `DECLARED_COUNT_CORRECTION`).
+28. **`document_custody_events`** — Append-only custody & verification event log compatible with `bundle_movements` and prepared for Phase 07 independent document transfers.

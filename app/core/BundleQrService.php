@@ -19,6 +19,22 @@ final class BundleQrService
     }
 
     /**
+     * Domain-separated opaque token for newly generated case bundles (preserves legacy Phase 05 48-hex tokens).
+     */
+    public static function generateBundleQrToken(): string
+    {
+        return 'JTB.' . bin2hex(random_bytes(24));
+    }
+
+    /**
+     * Domain-separated opaque token for individual physical documents (zero sensitive contents).
+     */
+    public static function generateDocumentQrToken(): string
+    {
+        return 'JTD.' . bin2hex(random_bytes(24));
+    }
+
+    /**
      * Render a crisp standalone SVG QR markup for the opaque bundle QR token.
      */
     public static function renderSvg(string $qrToken): string

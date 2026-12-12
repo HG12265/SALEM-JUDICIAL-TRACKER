@@ -14,6 +14,7 @@ use JudicialTrack\Core\Validator;
 use JudicialTrack\Middleware;
 use JudicialTrack\Models\AuditRepository;
 use JudicialTrack\Models\CaseWorkflowRepository;
+use JudicialTrack\Models\DocumentRepository;
 use JudicialTrack\Models\WorkspaceRepository;
 
 $user = Middleware\jt_require_section_staff('../');
@@ -24,6 +25,7 @@ $pdo = Database::getConnection();
 $wsRepo = new WorkspaceRepository($pdo);
 $auditRepo = new AuditRepository($pdo);
 $wfRepo = new CaseWorkflowRepository($pdo);
+$docRepo = new DocumentRepository($pdo);
 
 $overview = $wsRepo->getSectionOverview($assignedCourtId, $assignedSectionId);
 if ($overview === null) {
@@ -34,6 +36,7 @@ $section = $overview['section'];
 $counts = $overview['counts'];
 $secType = (string) $section['section_type'];
 $caseCounters = $wfRepo->getRoleCaseCounters($user);
+$docCounters = $docRepo->getRoleDocumentCounters($user);
 
 $sectionTypeLabels = AppConfig::courtSectionTypes();
 $sectionDescriptions = AppConfig::sectionTypeDescriptions();
@@ -185,7 +188,7 @@ require __DIR__ . '/../../includes/workspace_header.php';
                 <article class="stat-card">
                     <div class="stat-card__top"><span class="stat-card__label">Pending Outgoing Acknowledgements</span></div>
                     <div class="stat-card__value"><?php echo (int) $caseCounters['pending_outgoing']; ?></div>
-                    <div class="stat-card__meta">Dispatched &amp; awaiting receiver confirmation</div>
+                    <div class="stat-card__meta"><?php echo (int) $docCounters['registered_documents']; ?> document(s) in custody (<?php echo (int) $docCounters['unverified_documents']; ?> pending verification)</div>
                 </article>
             </div>
         </div>

@@ -13,6 +13,7 @@ use JudicialTrack\Core\AccessControl;
 use JudicialTrack\Core\Validator;
 use JudicialTrack\Middleware;
 use JudicialTrack\Models\CaseWorkflowRepository;
+use JudicialTrack\Models\DocumentRepository;
 use JudicialTrack\Models\WorkspaceRepository;
 
 $user = Middleware\jt_require_table_staff('../');
@@ -23,6 +24,7 @@ $assignedTableId = (int) $user['table_id'];
 $pdo = Database::getConnection();
 $wsRepo = new WorkspaceRepository($pdo);
 $wfRepo = new CaseWorkflowRepository($pdo);
+$docRepo = new DocumentRepository($pdo);
 $tableCtx = $wsRepo->getTableWorkspaceOverview($assignedCourtId, $assignedSectionId, $assignedTableId);
 
 if ($tableCtx === null) {
@@ -32,6 +34,7 @@ if ($tableCtx === null) {
 $sectionTypeLabels = AppConfig::courtSectionTypes();
 $secType = (string) $tableCtx['section_type'];
 $caseCounters = $wfRepo->getRoleCaseCounters($user);
+$docCounters = $docRepo->getRoleDocumentCounters($user);
 
 $pageTitle = 'Table Staff Workspace — JUDICIAL TRACK';
 $activeNav = 'dashboard';
@@ -154,7 +157,7 @@ require __DIR__ . '/../../includes/workspace_header.php';
                 <article class="stat-card">
                     <div class="stat-card__top"><span class="stat-card__label">Pending Outgoing Acknowledgements</span></div>
                     <div class="stat-card__value"><?php echo (int) $caseCounters['pending_outgoing']; ?></div>
-                    <div class="stat-card__meta">In transit awaiting next section receipt</div>
+                    <div class="stat-card__meta"><?php echo (int) $docCounters['registered_documents']; ?> doc(s) at table &middot; <?php echo (int) $docCounters['unverified_documents']; ?> pending check</div>
                 </article>
             </div>
         </div>

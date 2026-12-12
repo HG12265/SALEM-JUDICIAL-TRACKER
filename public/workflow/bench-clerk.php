@@ -90,7 +90,10 @@ require __DIR__ . '/../../includes/workspace_header.php';
                                     <span class="badge badge--active"><?php echo jt_escape((string) $r['case_status']); ?></span>
                                 </td>
                                 <td>
-                                    <a class="btn btn--outline btn--xs" href="../cases/detail.php?case_id=<?php echo (int) $r['case_id']; ?>">View Dossier &amp; History</a>
+                                    <div class="action-group">
+                                        <a class="btn btn--primary btn--xs" href="../cases/documents.php?case_id=<?php echo (int) $r['case_id']; ?>">Documents &amp; Reconcile</a>
+                                        <a class="btn btn--outline btn--xs" href="../cases/detail.php?case_id=<?php echo (int) $r['case_id']; ?>">View Dossier &amp; History</a>
+                                    </div>
                                 </td>
                             </tr>
                         <?php endforeach; ?>

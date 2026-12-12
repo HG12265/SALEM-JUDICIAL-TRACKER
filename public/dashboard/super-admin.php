@@ -13,6 +13,7 @@ use JudicialTrack\Core\Validator;
 use JudicialTrack\Middleware;
 use JudicialTrack\Models\AuditRepository;
 use JudicialTrack\Models\CaseWorkflowRepository;
+use JudicialTrack\Models\DocumentRepository;
 use JudicialTrack\Models\OrganisationRepository;
 
 $user = Middleware\jt_require_super_admin('../');
@@ -21,12 +22,14 @@ $pdo = Database::getConnection();
 $orgRepo = new OrganisationRepository($pdo);
 $auditRepo = new AuditRepository($pdo);
 $wfRepo = new CaseWorkflowRepository($pdo);
+$docRepo = new DocumentRepository($pdo);
 
 $summary = $orgRepo->getDashboardSummary();
 $orgTree = $orgRepo->getOrganisationTree();
 $recentUnits = $orgRepo->getRecentOrganisationalUnits(6);
 $recentActivity = $auditRepo->searchAuditLogs([], 8, 0)['rows'];
 $caseCounters = $wfRepo->getRoleCaseCounters($user);
+$docCounters = $docRepo->getRoleDocumentCounters($user);
 
 $pageTitle = 'Administration Overview — JUDICIAL TRACK';
 $activeNav = 'dashboard';
@@ -183,7 +186,9 @@ require __DIR__ . '/../../includes/admin_header.php';
         </div>
         <div class="org-tree__controls">
             <a class="btn btn--outline btn--xs" href="../admin/case-config.php">Case Types &amp; Numbering</a>
-            <a class="btn btn--outline btn--xs" href="../cases/lookup.php">QR Lookup</a>
+            <a class="btn btn--outline btn--xs" href="../admin/document-config.php">Document Types</a>
+            <a class="btn btn--outline btn--xs" href="../cases/reconciliation.php">Reconciliation (<?php echo (int) $docCounters['reconciliation_queue']; ?>)</a>
+            <a class="btn btn--outline btn--xs" href="../cases/lookup.php">QR Scanner</a>
             <a class="btn btn--primary btn--xs" href="../cases/index.php">District Case Register</a>
         </div>
     </div>
@@ -207,7 +212,7 @@ require __DIR__ . '/../../includes/admin_header.php';
             <article class="stat-card stat-card--gold">
                 <div class="stat-card__top"><span class="stat-card__label">Initial Registration Complete</span></div>
                 <div class="stat-card__value"><?php echo (int) $caseCounters['registration_complete']; ?></div>
-                <div class="stat-card__meta">Received into Bench Clerk custody</div>
+                <div class="stat-card__meta">Bench Clerk &middot; <?php echo (int) $docCounters['registered_documents']; ?> indexed document(s)</div>
             </article>
         </div>
     </div>

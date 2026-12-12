@@ -33,6 +33,8 @@ use JudicialTrack\Core\Session;
 use JudicialTrack\Core\WorkspaceNav;
 use JudicialTrack\Models\CaseConfigRepository;
 use JudicialTrack\Models\CaseWorkflowRepository;
+use JudicialTrack\Models\DocumentConfigRepository;
+use JudicialTrack\Models\DocumentRepository;
 use JudicialTrack\Models\OrganisationRepository;
 use JudicialTrack\Models\StaffAdminRepository;
 use JudicialTrack\Models\UserRepository;
@@ -541,6 +543,37 @@ try {
     $badCrossCourtDest = $wfRepo->dispatchBundle($cfsUser1, $bundle1Id, $secBBenchId, null);
     jt_p5_assert(!$badCrossCourtDest['success'], 'Dispatch rejects destination section in wrong court');
 
+    // Phase 06 integration: register, reconcile & confirm labels for Case 1 (5 docs) and Case 2 (4 docs) before initial dispatch
+    $docRepo = new DocumentRepository($pdo);
+    $docCfgRepo = new DocumentConfigRepository($pdo);
+    $docTypeId = (int) ($docCfgRepo->listDocumentTypes(true)[0]['id']);
+
+    $prepareInitialInventory = static function (array $cfsActor, int $bndId, int $docCount) use ($docRepo, $docTypeId): void {
+        $items = [];
+        for ($i = 1; $i <= $docCount; $i++) {
+            $items[] = [
+                'document_type_id' => $docTypeId,
+                'document_name' => 'DEMO Initial Filing Document ' . $i,
+                'physical_copy_type' => 'ORIGINAL',
+                'page_count' => 3,
+                'physical_presence_status' => 'CONFIRMED_IN_BUNDLE',
+            ];
+        }
+        $docRepo->registerBatchDocuments($cfsActor, $bndId, $items, false);
+        $docRepo->confirmLabelsAttached($cfsActor, $bndId, [], 'Labels affixed for workflow fixture');
+        $docRepo->reconcileBundleInventory($cfsActor, $bndId);
+    };
+
+    $verifyBundleDocsInScrutiny = static function (array $scrActor, int $caseId) use ($docRepo): void {
+        $idx = $docRepo->getDocumentIndexForCase($scrActor, $caseId);
+        foreach ($idx['documents'] ?? [] as $d) {
+            $docRepo->verifyDocumentPresence($scrActor, (int) $d['id'], 'SCRUTINY_CHECK', 'CONFIRMED_PRESENT', (int) $d['page_count']);
+        }
+    };
+
+    $prepareInitialInventory($cfsUser1, $bundle1Id, 5);
+    $prepareInitialInventory($cfsUser1, $bundle2Id, 4);
+
     // Valid initial dispatch of Case 1 -> Court A Sealing Section (addressed to Table 1)
     $disp1 = $wfRepo->dispatchBundle($cfsUser1, $bundle1Id, $secASealingId, $tblASeal1Id, 'Initial transfer to Sealing');
     jt_p5_assert($disp1['success'], 'Initial dispatch from Common Filing to Court A Sealing succeeds');
@@ -627,6 +660,7 @@ try {
 
     $verRec = $wfRepo->recordScrutiny($scrutinySecUser, $bundle1Id, 'VERIFIED', 5, 'Deficiency cured and all 5 docs verified');
     jt_p5_assert($verRec['success'], 'Re-verification succeeds while preserving prior deficiency history');
+    $verifyBundleDocsInScrutiny($scrutinySecUser, $case1Id);
 
     $permRes = $wfRepo->assignPermanentNumber($scrutinySecUser, $bundle1Id, 'OS/2026/0101', 'Assigned by Court A Sheristadar');
     jt_p5_assert($permRes['success'] && $permRes['permanent_case_number'] === 'OS/2026/0101', 'Authorised Scrutiny assigns permanent case number');
@@ -657,11 +691,14 @@ try {
         ],
     ]);
     $b3Id = (int) $case3Res['bundle_id'];
+    $c3Id = (int) $case3Res['case_id'];
+    $prepareInitialInventory($cfsUser1, $b3Id, 2);
     $m3 = $wfRepo->dispatchBundle($cfsUser1, $b3Id, $secASealingId, $tblASeal1Id)['movement_id'];
     $wfRepo->acknowledgeReceipt($sealingTable1User, (int) $m3);
     $wfRepo->recordSealing($sealingTable1User, $b3Id, 'Sealed case 3');
     $m3s = $wfRepo->dispatchBundle($sealingTable1User, $b3Id, $secAScrutinyId, $tblAScrutinyId)['movement_id'];
     $wfRepo->acknowledgeReceipt($scrutinySecUser, (int) $m3s);
+    $verifyBundleDocsInScrutiny($scrutinySecUser, $c3Id);
     $wfRepo->recordScrutiny($scrutinySecUser, $b3Id, 'VERIFIED', 2);
     $dupPermSameCourt = $wfRepo->assignPermanentNumber($scrutinySecUser, $b3Id, 'os/2026/0101');
     jt_p5_assert(!$dupPermSameCourt['success'], 'Duplicate permanent number rejected (case-insensitive) within same court, case type, and year');
@@ -685,6 +722,7 @@ try {
     $wfRepo->recordSealing($courtBSealUser, $bundle2Id, 'Sealed Court B case');
     $m2s = $wfRepo->dispatchBundle($courtBSealUser, $bundle2Id, $secBScrutinyId)['movement_id'];
     $wfRepo->acknowledgeReceipt($courtBScrutinyUser, (int) $m2s);
+    $verifyBundleDocsInScrutiny($courtBScrutinyUser, $case2Id);
     $wfRepo->recordScrutiny($courtBScrutinyUser, $bundle2Id, 'VERIFIED', 4);
     $samePermDiffCourt = $wfRepo->assignPermanentNumber($courtBScrutinyUser, $bundle2Id, 'OS/2026/0101');
     jt_p5_assert($samePermDiffCourt['success'], 'Identical permanent number string allowed in a different court (per-court uniqueness enforced)');

@@ -37,6 +37,16 @@ final class AppConfig
     public const PERM_CASE_SCRUTINY_VERIFY = 'CASE_SCRUTINY_VERIFY';
     public const PERM_CASE_PERMANENT_NUMBER_ASSIGN = 'CASE_PERMANENT_NUMBER_ASSIGN';
 
+    // Phase 06 Document Index, QR & Reconciliation Action Permissions
+    public const PERM_DOCUMENT_TYPE_MANAGE = 'DOCUMENT_TYPE_MANAGE';
+    public const PERM_DOCUMENT_VIEW = 'DOCUMENT_VIEW';
+    public const PERM_DOCUMENT_REGISTER = 'DOCUMENT_REGISTER';
+    public const PERM_DOCUMENT_EDIT_METADATA = 'DOCUMENT_EDIT_METADATA';
+    public const PERM_DOCUMENT_VERIFY = 'DOCUMENT_VERIFY';
+    public const PERM_DOCUMENT_PRINT_QR = 'DOCUMENT_PRINT_QR';
+    public const PERM_DOCUMENT_RECONCILE = 'DOCUMENT_RECONCILE';
+    public const PERM_DOCUMENT_VIEW_HISTORY = 'DOCUMENT_VIEW_HISTORY';
+
     public const SESSION_NAME = 'JUDICIAL_TRACK_SID';
     public const DEFAULT_TIMEZONE = 'Asia/Kolkata';
     public const DEFAULT_IDLE_TIMEOUT = 1800;       // 30 minutes
@@ -377,6 +387,99 @@ final class AppConfig
             'INITIAL_DISPATCH_TO_SEALING' => 'Initial Dispatch to Sealing Section',
             'SEALING_TO_SCRUTINY' => 'Sealed Bundle Dispatch to Scrutiny',
             'SCRUTINY_TO_BENCH_CLERK' => 'Registered Bundle Dispatch to Bench Clerk',
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function copyTypes(): array
+    {
+        return [
+            'ORIGINAL' => 'Original',
+            'PHOTOCOPY' => 'Photocopy',
+            'CERTIFIED_COPY' => 'Certified Copy',
+            'OFFICE_COPY' => 'Office Copy',
+            'OTHER_COPY' => 'Other Physical Copy',
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function documentStatuses(): array
+    {
+        return [
+            'ACTIVE' => 'Active',
+            'SUPPLEMENTARY' => 'Supplementary',
+            'VOIDED' => 'Voided (Withdrawn)',
+            'SUPERSEDED' => 'Superseded',
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function physicalPresenceStatuses(): array
+    {
+        return [
+            'CONFIRMED_IN_BUNDLE' => 'Confirmed Inside Bundle',
+            'CONFIRMED_OUTSIDE_BUNDLE' => 'Confirmed Held Outside Bundle',
+            'PENDING_INCLUSION' => 'Pending Inclusion',
+            'MISSING' => 'Missing / Unaccounted',
+            'UNVERIFIED' => 'Unverified',
+            'IN_TRANSIT' => 'In Transit with Bundle',
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function inventoryStatuses(): array
+    {
+        return [
+            'PENDING_REGISTRATION' => 'Pending Document Indexing',
+            'PENDING_RECONCILIATION' => 'Pending Legacy Reconciliation',
+            'LABELS_PENDING_ATTACHMENT' => 'Labels Pending Attachment Confirmation',
+            'RECONCILED_READY' => 'Inventory Reconciled & Ready',
+            'DISCREPANCY_OPEN' => 'Open Inventory Discrepancy',
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function documentCustodyStatuses(): array
+    {
+        return [
+            'IN_CUSTODY' => 'In Custody',
+            'IN_TRANSIT' => 'In Transit',
+            'RECEIPT_DISCREPANCY' => 'Receipt Discrepancy',
+            'HELD_SEPARATELY' => 'Held Separately',
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function digitalAvailabilityStatuses(): array
+    {
+        return [
+            'NONE' => 'Physical Only (No Digital Copy)',
+            'PENDING_DIGITISATION' => 'Pending Digitisation',
+            'DIGITALLY_AVAILABLE' => 'Digitally Available',
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function confidentialityLevels(): array
+    {
+        return [
+            'STANDARD' => 'Standard Judicial Record',
+            'RESTRICTED_CHAMBER' => 'Restricted Chamber Access',
+            'SEALED_COVER' => 'Sealed Cover',
         ];
     }
 }
