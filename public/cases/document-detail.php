@@ -148,6 +148,9 @@ jt_require_shell_header($user, $headerVars);
         </p>
     </div>
     <div class="page-header__actions">
+        <?php if (CaseAccessPolicy::canCreateOrDispatchDocumentMovement($user, $doc)) : ?>
+            <a class="btn btn--primary btn--sm" href="../movements/create.php?subject=DOCUMENT&amp;document_id=<?php echo $docId; ?>">Dispatch Document</a>
+        <?php endif; ?>
         <?php if ($canPrintQr && (string) $doc['document_status'] !== 'VOIDED') : ?>
             <a class="btn btn--outline btn--sm" href="doc-labels.php?document_id=<?php echo $docId; ?>">Print Document QR Label</a>
         <?php endif; ?>

@@ -56,7 +56,7 @@ jt_require_shell_header($user, $headerVars);
 <div class="page-header">
     <div>
         <h1 class="page-header__title">Unified Bundle &amp; Document QR Scanner</h1>
-        <p class="page-header__subtitle">Identify a Case Bundle or Individual Document via device camera, local QR image file, reference number, or QR token. Strictly read-only.</p>
+        <p class="page-header__subtitle">Identify a Case Bundle or Individual Document via laptop/mobile camera, USB scanner input, local QR image file, reference number, or QR token. Strictly read-only (never auto-dispatches or auto-receives).</p>
     </div>
     <div class="page-header__actions">
         <a class="btn btn--outline btn--sm" href="index.php">Case Register</a>
@@ -170,6 +170,11 @@ jt_require_shell_header($user, $headerVars);
                             <div style="margin-top:0.85rem;display:flex;gap:0.5rem;flex-wrap:wrap;">
                                 <a class="btn btn--primary btn--xs" href="document-detail.php?document_id=<?php echo (int) $doc['id']; ?>">Open Document Detail &amp; History</a>
                                 <a class="btn btn--outline btn--xs" href="documents.php?case_id=<?php echo (int) $doc['case_id']; ?>">View Document Index</a>
+                                <?php if (!empty($result['active_movement'])) : ?>
+                                    <a class="btn btn--outline btn--xs" href="../movements/detail.php?movement_id=<?php echo (int) $result['active_movement']['id']; ?>">Inspect Movement <?php echo jt_escape((string) $result['active_movement']['movement_reference']); ?></a>
+                                <?php elseif (AccessControl::hasPermission(AppConfig::PERM_MOVEMENT_CREATE, $user)) : ?>
+                                    <a class="btn btn--outline btn--xs" href="../movements/create.php?subject=DOCUMENT&amp;document_id=<?php echo (int) $doc['id']; ?>">Initiate Document Movement</a>
+                                <?php endif; ?>
                             </div>
                         </div>
                     <?php elseif (!empty($result['case'])) :
@@ -190,12 +195,17 @@ jt_require_shell_header($user, $headerVars);
                             </div>
                             <?php if ($activeMov !== null) : ?>
                                 <div class="cell-secondary" style="margin-top:0.5rem;">
-                                    Pending Transit Destination: <?php echo jt_escape((string) $activeMov['dest_court_name'] . ' / ' . (string) $activeMov['dest_section_name']); ?>
+                                    Active Movement: <span class="cell-code"><?php echo jt_escape((string) $activeMov['movement_reference']); ?></span> &middot; Destination: <?php echo jt_escape(trim((string) ($activeMov['dest_court_name'] ?? 'Common Filing') . ' / ' . (string) $activeMov['dest_section_name'])); ?>
                                 </div>
                             <?php endif; ?>
                             <div style="margin-top:0.85rem;display:flex;gap:0.5rem;flex-wrap:wrap;">
                                 <a class="btn btn--primary btn--xs" href="documents.php?case_id=<?php echo (int) $case['id']; ?>">View Document Index</a>
                                 <a class="btn btn--outline btn--xs" href="detail.php?case_id=<?php echo (int) $case['id']; ?>">Open Case Dossier</a>
+                                <?php if ($activeMov !== null) : ?>
+                                    <a class="btn btn--outline btn--xs" href="../movements/detail.php?movement_id=<?php echo (int) $activeMov['id']; ?>">Inspect Active Movement</a>
+                                <?php elseif (AccessControl::hasPermission(AppConfig::PERM_MOVEMENT_CREATE, $user)) : ?>
+                                    <a class="btn btn--outline btn--xs" href="../movements/create.php?subject=BUNDLE&amp;bundle_id=<?php echo (int) $case['bundle_id']; ?>">Initiate Bundle Movement</a>
+                                <?php endif; ?>
                             </div>
                         </div>
                     <?php endif; ?>

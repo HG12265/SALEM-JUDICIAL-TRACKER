@@ -78,6 +78,7 @@ $copyLabels = AppConfig::copyTypes();
 
 if (($res['record_type'] ?? '') === 'DOCUMENT') {
     $doc = $res['document'];
+    $activeMov = $res['active_movement'] ?? null;
     $loc = !empty($doc['current_section_is_common'])
         ? (string) $doc['current_section_name']
         : trim((string) ($doc['current_court_name'] ?? '') . ' / ' . (string) $doc['current_section_name']);
@@ -93,6 +94,7 @@ if (($res['record_type'] ?? '') === 'DOCUMENT') {
         'data' => [
             'document_id' => (int) $doc['id'],
             'case_id' => (int) $doc['case_id'],
+            'bundle_id' => (int) $doc['bundle_id'],
             'document_reference' => (string) $doc['document_reference'],
             'document_name' => (string) $doc['document_name'],
             'document_type' => (string) $doc['type_name'],
@@ -110,6 +112,10 @@ if (($res['record_type'] ?? '') === 'DOCUMENT') {
             'physical_presence_status' => $presenceLabels[(string) $doc['physical_presence_status']] ?? (string) $doc['physical_presence_status'],
             'custody_status' => $docCustodyLabels[(string) $doc['doc_custody_status']] ?? (string) $doc['doc_custody_status'],
             'last_verified_at' => !empty($doc['last_verified_at']) ? Validator::formatIst((string) $doc['last_verified_at']) : 'Pending Verification',
+            'active_movement_id' => $activeMov !== null ? (int) $activeMov['id'] : null,
+            'active_movement_ref' => $activeMov !== null ? (string) $activeMov['movement_reference'] : null,
+            'movement_url' => $activeMov !== null ? '../movements/detail.php?movement_id=' . (int) $activeMov['id'] : null,
+            'create_movement_url' => AccessControl::hasPermission(AppConfig::PERM_MOVEMENT_CREATE, $user) ? '../movements/create.php?subject=DOCUMENT&document_id=' . (int) $doc['id'] : null,
             'detail_url' => '../cases/document-detail.php?document_id=' . (int) $doc['id'],
             'index_url' => '../cases/documents.php?case_id=' . (int) $doc['case_id'],
         ],
@@ -145,7 +151,11 @@ $respond(200, [
         'declared_document_count' => (int) $case['declared_document_count'],
         'registered_document_count' => (int) ($summary['registered_total'] ?? 0),
         'in_bundle_count' => (int) ($summary['in_bundle_count'] ?? 0),
-        'intended_destination' => $activeMov !== null ? ((string) $activeMov['dest_court_name'] . ' / ' . (string) $activeMov['dest_section_name']) : null,
+        'intended_destination' => $activeMov !== null ? (trim((string) ($activeMov['dest_court_name'] ?? 'Common Filing') . ' / ' . (string) $activeMov['dest_section_name'])) : null,
+        'active_movement_id' => $activeMov !== null ? (int) $activeMov['id'] : null,
+        'active_movement_ref' => $activeMov !== null ? (string) $activeMov['movement_reference'] : null,
+        'movement_url' => $activeMov !== null ? '../movements/detail.php?movement_id=' . (int) $activeMov['id'] : null,
+        'create_movement_url' => AccessControl::hasPermission(AppConfig::PERM_MOVEMENT_CREATE, $user) ? '../movements/create.php?subject=BUNDLE&bundle_id=' . (int) $case['bundle_id'] : null,
         'detail_url' => '../cases/detail.php?case_id=' . (int) $case['id'],
         'index_url' => '../cases/documents.php?case_id=' . (int) $case['id'],
     ],

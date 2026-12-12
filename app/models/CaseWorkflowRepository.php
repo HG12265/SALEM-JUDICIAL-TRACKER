@@ -364,8 +364,11 @@ final class CaseWorkflowRepository
                 return ['rows' => [], 'total' => 0];
             }
         } elseif ($role === AppConfig::ROLE_COURT_ADMIN) {
-            $where[] = 'c.current_responsible_court_id = :auth_court_id';
+            $where[] = '(c.current_responsible_court_id = :auth_court_id OR cb.current_court_id = :auth_court_id2 OR EXISTS (SELECT 1 FROM bundle_movements bm_ca WHERE bm_ca.bundle_id = cb.id AND (bm_ca.origin_court_id = :auth_court_id3 OR bm_ca.destination_court_id = :auth_court_id4)))';
             $params[':auth_court_id'] = (int) $user['court_id'];
+            $params[':auth_court_id2'] = (int) $user['court_id'];
+            $params[':auth_court_id3'] = (int) $user['court_id'];
+            $params[':auth_court_id4'] = (int) $user['court_id'];
         } elseif ($role === AppConfig::ROLE_COMMON_FILING_STAFF) {
             $where[] = '(c.registered_section_id = :auth_cfs_sec1 OR cb.current_section_id = :auth_cfs_sec2)';
             $params[':auth_cfs_sec1'] = (int) $user['section_id'];
@@ -376,9 +379,9 @@ final class CaseWorkflowRepository
                 $params[':auth_cfs_tbl2'] = (int) $user['table_id'];
             }
         } elseif ($role === AppConfig::ROLE_SECTION_STAFF) {
-            $where[] = 'c.current_responsible_court_id = :auth_ss_court1';
             $where[] = '(
-                (cb.current_court_id = :auth_ss_court2 AND cb.current_section_id = :auth_ss_sec1)
+                c.current_responsible_court_id = :auth_ss_court1
+                OR (cb.current_court_id = :auth_ss_court2 AND cb.current_section_id = :auth_ss_sec1)
                 OR EXISTS (
                     SELECT 1 FROM bundle_movements bm
                     WHERE bm.bundle_id = cb.id
@@ -396,7 +399,6 @@ final class CaseWorkflowRepository
             $params[':auth_ss_sec2'] = (int) $user['section_id'];
             $params[':auth_ss_sec3'] = (int) $user['section_id'];
         } elseif ($role === AppConfig::ROLE_TABLE_STAFF) {
-            $where[] = 'c.current_responsible_court_id = :auth_ts_court1';
             $where[] = '(
                 (cb.current_court_id = :auth_ts_court2 AND cb.current_section_id = :auth_ts_sec1 AND cb.current_table_id = :auth_ts_tbl1)
                 OR EXISTS (
@@ -408,7 +410,6 @@ final class CaseWorkflowRepository
                       )
                 )
             )';
-            $params[':auth_ts_court1'] = (int) $user['court_id'];
             $params[':auth_ts_court2'] = (int) $user['court_id'];
             $params[':auth_ts_court3'] = (int) $user['court_id'];
             $params[':auth_ts_court4'] = (int) $user['court_id'];
@@ -565,7 +566,7 @@ final class CaseWorkflowRepository
             LEFT JOIN courts oc ON oc.id = bm.origin_court_id
             INNER JOIN sections os ON os.id = bm.origin_section_id
             LEFT JOIN section_tables ot ON ot.id = bm.origin_table_id
-            INNER JOIN courts dc ON dc.id = bm.destination_court_id
+            LEFT JOIN courts dc ON dc.id = bm.destination_court_id
             INNER JOIN sections ds ON ds.id = bm.destination_section_id
             LEFT JOIN section_tables dt ON dt.id = bm.destination_table_id
             LEFT JOIN users du ON du.id = bm.dispatched_by
@@ -1673,7 +1674,7 @@ final class CaseWorkflowRepository
         $params = [];
 
         if ($mode === 'incoming') {
-            $where[] = "bm.movement_status IN ('DISPATCHED', 'EXCEPTION_PENDING_REVIEW')";
+            $where[] = "bm.movement_status IN ('DISPATCHED', 'IN_TRANSIT', 'DISCREPANCY_OPEN', 'EXCEPTION_PENDING_REVIEW')";
             if (!in_array($role, [AppConfig::ROLE_SECTION_STAFF, AppConfig::ROLE_TABLE_STAFF], true)) {
                 return ['rows' => [], 'total' => 0];
             }
@@ -1746,7 +1747,7 @@ final class CaseWorkflowRepository
             LEFT JOIN courts oc ON oc.id = bm.origin_court_id
             INNER JOIN sections os ON os.id = bm.origin_section_id
             LEFT JOIN section_tables ot ON ot.id = bm.origin_table_id
-            INNER JOIN courts dc ON dc.id = bm.destination_court_id
+            LEFT JOIN courts dc ON dc.id = bm.destination_court_id
             INNER JOIN sections ds ON ds.id = bm.destination_section_id
             LEFT JOIN section_tables dt ON dt.id = bm.destination_table_id
             LEFT JOIN users du ON du.id = bm.dispatched_by
@@ -1951,7 +1952,7 @@ final class CaseWorkflowRepository
             $counters['registered_cases'] = $this->searchCases($user, [], 1, 0)['total'];
             $counters['in_custody'] = $this->searchCases($user, ['custody_only_here' => true], 1, 0)['total'];
             $outStmt = $this->pdo->prepare(
-                "SELECT COUNT(*) FROM bundle_movements WHERE origin_court_id IS NULL AND origin_section_id = :sid AND movement_status IN ('DISPATCHED', 'EXCEPTION_PENDING_REVIEW')"
+                "SELECT COUNT(*) FROM bundle_movements WHERE origin_court_id IS NULL AND origin_section_id = :sid AND movement_status IN ('DISPATCHED', 'IN_TRANSIT', 'DISCREPANCY_OPEN', 'EXCEPTION_PENDING_REVIEW')"
                 . (isset($user['table_id']) && $user['table_id'] !== null ? ' AND origin_table_id = :tid' : '')
             );
             $outParams = ['sid' => (int) $user['section_id']];
@@ -1967,7 +1968,7 @@ final class CaseWorkflowRepository
             $counters['in_custody'] = $this->searchCases($user, ['custody_only_here' => true], 1, 0)['total'];
             $counters['pending_incoming'] = $this->listScopedMovements($user, 'incoming', 1, 0)['total'];
 
-            $outSql = "SELECT COUNT(*) FROM bundle_movements WHERE origin_court_id = :cid AND origin_section_id = :sid AND movement_status IN ('DISPATCHED', 'EXCEPTION_PENDING_REVIEW')";
+            $outSql = "SELECT COUNT(*) FROM bundle_movements WHERE origin_court_id = :cid AND origin_section_id = :sid AND movement_status IN ('DISPATCHED', 'IN_TRANSIT', 'DISCREPANCY_OPEN', 'EXCEPTION_PENDING_REVIEW')";
             $outParams = ['cid' => (int) $user['court_id'], 'sid' => (int) $user['section_id']];
             if ($role === AppConfig::ROLE_TABLE_STAFF) {
                 $outSql .= ' AND origin_table_id = :tid';
@@ -2112,13 +2113,13 @@ final class CaseWorkflowRepository
             LEFT JOIN courts oc ON oc.id = bm.origin_court_id
             INNER JOIN sections os ON os.id = bm.origin_section_id
             LEFT JOIN section_tables ot ON ot.id = bm.origin_table_id
-            INNER JOIN courts dc ON dc.id = bm.destination_court_id
+            LEFT JOIN courts dc ON dc.id = bm.destination_court_id
             INNER JOIN sections ds ON ds.id = bm.destination_section_id
             LEFT JOIN section_tables dt ON dt.id = bm.destination_table_id
             LEFT JOIN users du ON du.id = bm.dispatched_by
             LEFT JOIN staff ds_stf ON ds_stf.id = du.staff_id
             WHERE bm.bundle_id = :bid
-              AND bm.movement_status IN ('DISPATCHED', 'EXCEPTION_PENDING_REVIEW')
+              AND bm.movement_status IN ('DISPATCHED', 'IN_TRANSIT', 'DISCREPANCY_OPEN', 'EXCEPTION_PENDING_REVIEW')
             ORDER BY bm.id DESC
             LIMIT 1
         SQL);

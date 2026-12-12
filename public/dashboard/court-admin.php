@@ -15,6 +15,7 @@ use JudicialTrack\Middleware;
 use JudicialTrack\Models\AuditRepository;
 use JudicialTrack\Models\CaseWorkflowRepository;
 use JudicialTrack\Models\DocumentRepository;
+use JudicialTrack\Models\FileMovementRepository;
 use JudicialTrack\Models\WorkspaceRepository;
 
 $user = Middleware\jt_require_court_admin('../');
@@ -36,6 +37,7 @@ $counts = $overview['counts'];
 $courtAdmins = $overview['court_admins'];
 $caseCounters = $wfRepo->getRoleCaseCounters($user);
 $docCounters = $docRepo->getRoleDocumentCounters($user);
+$movMetrics = (new FileMovementRepository($pdo))->getMovementDashboardMetrics($user);
 $sections = $wsRepo->searchCourtSections($assignedCourtId, [], 8, 0)['rows'];
 $recentActivity = $auditRepo->searchAuditLogs([
     'court_id' => $assignedCourtId,
@@ -158,6 +160,8 @@ require __DIR__ . '/../../includes/workspace_header.php';
         </div>
         <div class="org-tree__controls">
             <a class="btn btn--outline btn--xs" href="../cases/reconciliation.php">Reconciliation (<?php echo (int) $docCounters['reconciliation_queue']; ?>)</a>
+            <a class="btn btn--outline btn--xs" href="../movements/dashboard.php">Movements (Overdue: <?php echo (int) $movMetrics['overdue']; ?> &middot; Discrepancies: <?php echo (int) $movMetrics['open_discrepancies']; ?>)</a>
+            <a class="btn btn--outline btn--xs" href="../movements/transfers.php">Inter-Court Transfers</a>
             <a class="btn btn--outline btn--xs" href="../movements/history.php">Movement History</a>
             <a class="btn btn--primary btn--xs" href="../cases/index.php">View Court Cases</a>
         </div>

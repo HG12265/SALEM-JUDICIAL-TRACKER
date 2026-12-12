@@ -27,6 +27,8 @@ require_once __DIR__ . '/models/CaseConfigRepository.php';
 require_once __DIR__ . '/models/CaseWorkflowRepository.php';
 require_once __DIR__ . '/models/DocumentConfigRepository.php';
 require_once __DIR__ . '/models/DocumentRepository.php';
+require_once __DIR__ . '/models/MovementConfigRepository.php';
+require_once __DIR__ . '/models/FileMovementRepository.php';
 require_once __DIR__ . '/core/Auth.php';
 require_once __DIR__ . '/core/AccessControl.php';
 require_once __DIR__ . '/core/CaseAccessPolicy.php';

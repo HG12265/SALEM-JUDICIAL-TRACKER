@@ -14,6 +14,7 @@ use JudicialTrack\Middleware;
 use JudicialTrack\Models\AuditRepository;
 use JudicialTrack\Models\CaseWorkflowRepository;
 use JudicialTrack\Models\DocumentRepository;
+use JudicialTrack\Models\FileMovementRepository;
 use JudicialTrack\Models\OrganisationRepository;
 
 $user = Middleware\jt_require_super_admin('../');
@@ -30,6 +31,7 @@ $recentUnits = $orgRepo->getRecentOrganisationalUnits(6);
 $recentActivity = $auditRepo->searchAuditLogs([], 8, 0)['rows'];
 $caseCounters = $wfRepo->getRoleCaseCounters($user);
 $docCounters = $docRepo->getRoleDocumentCounters($user);
+$movMetrics = (new FileMovementRepository($pdo))->getMovementDashboardMetrics($user);
 
 $pageTitle = 'Administration Overview — JUDICIAL TRACK';
 $activeNav = 'dashboard';
@@ -187,6 +189,8 @@ require __DIR__ . '/../../includes/admin_header.php';
         <div class="org-tree__controls">
             <a class="btn btn--outline btn--xs" href="../admin/case-config.php">Case Types &amp; Numbering</a>
             <a class="btn btn--outline btn--xs" href="../admin/document-config.php">Document Types</a>
+            <a class="btn btn--outline btn--xs" href="../admin/movement-config.php">Movement Policies</a>
+            <a class="btn btn--outline btn--xs" href="../movements/dashboard.php">Movements (Overdue: <?php echo (int) $movMetrics['overdue']; ?> &middot; Pending Returns: <?php echo (int) $movMetrics['pending_returns']; ?>)</a>
             <a class="btn btn--outline btn--xs" href="../cases/reconciliation.php">Reconciliation (<?php echo (int) $docCounters['reconciliation_queue']; ?>)</a>
             <a class="btn btn--outline btn--xs" href="../cases/lookup.php">QR Scanner</a>
             <a class="btn btn--primary btn--xs" href="../cases/index.php">District Case Register</a>

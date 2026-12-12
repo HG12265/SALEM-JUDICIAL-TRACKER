@@ -1,4 +1,4 @@
-# JUDICIAL TRACK — PostgreSQL Database Schema (Phase 06)
+# JUDICIAL TRACK — PostgreSQL Database Schema (Phase 07)
 
 Central database name: `judicial_track`  
 Timestamps: Stored as `TIMESTAMPTZ` (timezone-aware instants; displayed in `Asia/Kolkata`).
@@ -7,7 +7,7 @@ Timestamps: Stored as `TIMESTAMPTZ` (timezone-aware instants; displayed in `Asia
 
 1. **`courts`** — Judicial courts under Salem District Judiciary (supports 33+ configurable courts; unique `court_code`).
 2. **`sections`** — Organisational sections:
-   - Court-specific sections (`is_common = FALSE`, `court_id IS NOT NULL`, `section_type` in `SEALING`, `SCRUTINY`, `BENCH_CLERK`, `COPY`, `STENO`, `MISCELLANEOUS`, `RECORD_SECTION`, `STORE_ROOM`; optional `steno_classification` in `CIVIL_JUDGEMENT`, `CRIME_QUESTIONING_JUDGEMENT` when `section_type = 'STENO'`).
+   - Court-specific sections (`is_common = FALSE`, `court_id IS NOT NULL`, `section_type` in `SEALING`, `SCRUTINY`, `BENCH_CLERK`, `COURT_HALL`, `COPY`, `STENO`, `MISCELLANEOUS`, `RECORD_SECTION`, `STORE_ROOM`; optional `steno_classification` in `CIVIL_JUDGEMENT`, `CRIME_QUESTIONING_JUDGEMENT` when `section_type = 'STENO'`).
    - One shared District-level Common Filing Section (`is_common = TRUE`, `court_id IS NULL`, `section_type = 'COMMON_FILING'`), enforced by `chk_sections_common_vs_court` and partial unique index `uq_sections_single_common_filing`.
 3. **`section_tables`** — Physical work tables inside any section (`section_id` FK; `table_code` unique per parent section).
 
@@ -47,4 +47,10 @@ Timestamps: Stored as `TIMESTAMPTZ` (timezone-aware instants; displayed in `Asia
 25. **`bundle_movement_manifest_items`** — Links each `bundle_movements` transaction (`index_version_id`, `manifest_document_count`) to included/excluded individual documents.
 26. **`document_verification_records`** — Physical document presence checks, page-count mismatch records, and label attachment confirmations.
 27. **`bundle_inventory_checks` & `bundle_inventory_check_items`** — Reconciliation checks (Common Filing intake, legacy Phase 05 reconciliation, Scrutiny verification, and audited `DECLARED_COUNT_CORRECTION`).
-28. **`document_custody_events`** — Append-only custody & verification event log compatible with `bundle_movements` and prepared for Phase 07 independent document transfers.
+28. **`document_custody_events`** — Append-only custody & verification event log tracking both bundle-accompanied and independent document movements (`DISPATCHED_INDEPENDENTLY`, `IN_TRANSIT_INDEPENDENT`, `RECEIVED_INDEPENDENTLY`, `RETURNED_TO_BUNDLE`, `REJECTED_MOVEMENT`).
+
+## Phase 07 Unified Movement, Inter-Court Transfer & Policy Tables
+
+29. **Extended `bundle_movements` & `bundle_movement_events`** — Unified custody movement table supporting `subject_type` (`BUNDLE` vs `DOCUMENT`), nullable `document_id`, `transfer_mode` (`STANDARD_WORKFLOW`, `TEMPORARY`, `PERMANENT_INTERNAL`, `PERMANENT_INTER_COURT`, `RETURN`), `expected_receipt_date`, `expected_return_date`, `return_required`, `return_status`, `related_movement_id` / `return_movement_id`, `inventory_verification_status`, `requires_approval` / `approved_by` / `approved_at`, `rejected_*`, `cancelled_*`, `idempotency_key`, partial unique single-active-movement indexes (`uq_bundle_movements_single_active`, `uq_doc_movements_single_active`, `uq_bundle_movements_single_return`), and trigger `trg_validate_bundle_movement_integrity` enforcing hierarchy and valid state transitions (`DRAFT`, `DISPATCHED`, `IN_TRANSIT`, `RECEIVED`, `DISCREPANCY_OPEN`, `EXCEPTION_PENDING_REVIEW`, `REJECTED`, `RETURNED`, `CANCELLED`).
+30. **`case_court_transfers`** — Append-only historical ledger of completed inter-court transfers (`TEMPORARY_CUSTODY` vs `PERMANENT_OWNERSHIP`), enforced immutable via `trg_case_court_transfers_immutable`.
+31. **`movement_deadline_policies`** — Super Admin-configurable per-purpose and per-court deadline windows (`expected_receipt_hours`, `expected_return_days`) and `requires_supervisor_approval` rules.

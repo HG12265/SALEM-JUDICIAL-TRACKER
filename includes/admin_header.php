@@ -133,6 +133,24 @@ $navGroups = [
                 'icon' => '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M9 15h6"/>',
             ],
             [
+                'key' => 'movement-config',
+                'label' => 'Movement Policies',
+                'href' => $basePath . 'admin/movement-config.php',
+                'icon' => '<circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/>',
+            ],
+            [
+                'key' => 'movement-dashboard',
+                'label' => 'Movement Dashboard',
+                'href' => $basePath . 'movements/dashboard.php',
+                'icon' => '<line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>',
+            ],
+            [
+                'key' => 'inter-court-transfers',
+                'label' => 'Inter-Court Transfers',
+                'href' => $basePath . 'movements/transfers.php',
+                'icon' => '<path d="M16 3h5v5"/><path d="M4 20L21 3"/><path d="M21 16v5h-5"/>',
+            ],
+            [
                 'key' => 'case-register',
                 'label' => 'District Case Register',
                 'href' => $basePath . 'cases/index.php',

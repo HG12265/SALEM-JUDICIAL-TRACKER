@@ -47,6 +47,18 @@ final class AppConfig
     public const PERM_DOCUMENT_RECONCILE = 'DOCUMENT_RECONCILE';
     public const PERM_DOCUMENT_VIEW_HISTORY = 'DOCUMENT_VIEW_HISTORY';
 
+    // Phase 07 Unified File Movement & Custody Engine Permissions
+    public const PERM_MOVEMENT_VIEW = 'MOVEMENT_VIEW';
+    public const PERM_MOVEMENT_CREATE = 'MOVEMENT_CREATE';
+    public const PERM_MOVEMENT_DISPATCH = 'MOVEMENT_DISPATCH';
+    public const PERM_MOVEMENT_RECEIVE = 'MOVEMENT_RECEIVE';
+    public const PERM_MOVEMENT_RETURN = 'MOVEMENT_RETURN';
+    public const PERM_MOVEMENT_RECONCILE = 'MOVEMENT_RECONCILE';
+    public const PERM_MOVEMENT_INTER_COURT_TRANSFER = 'MOVEMENT_INTER_COURT_TRANSFER';
+    public const PERM_MOVEMENT_APPROVE_TRANSFER = 'MOVEMENT_APPROVE_TRANSFER';
+    public const PERM_MOVEMENT_VIEW_HISTORY = 'MOVEMENT_VIEW_HISTORY';
+    public const PERM_MOVEMENT_CONFIG_MANAGE = 'MOVEMENT_CONFIG_MANAGE';
+
     public const SESSION_NAME = 'JUDICIAL_TRACK_SID';
     public const DEFAULT_TIMEZONE = 'Asia/Kolkata';
     public const DEFAULT_IDLE_TIMEOUT = 1800;       // 30 minutes
@@ -80,6 +92,7 @@ final class AppConfig
             'SEALING' => 'Sealing Section',
             'SCRUTINY' => 'Scrutiny (Sheristadar) Section',
             'BENCH_CLERK' => 'Bench Clerk Section',
+            'COURT_HALL' => 'Court Hall',
             'COPY' => 'Copy Section',
             'STENO' => 'Steno Section',
             'MISCELLANEOUS' => 'Miscellaneous Section',
@@ -109,7 +122,8 @@ final class AppConfig
             'SEALING' => 'Physical case bundle sealing.',
             'SCRUTINY' => 'Document verification and permanent case number assignment.',
             'BENCH_CLERK' => 'Central working custody and case file coordination.',
-            'COPY' => 'Individual document copying-related movements.',
+            'COURT_HALL' => 'Temporary Court Hall file custody and return loop (without hearing/judgement workflows).',
+            'COPY' => 'Temporary Copy Section custody and return loop for bundles and individual documents.',
             'STENO' => 'Civil Judgement and Crime Questioning / Judgement classification.',
             'MISCELLANEOUS' => 'Court-specific assigned miscellaneous activities.',
             'RECORD_SECTION' => 'Disposed case record management and authorised perusal.',
@@ -363,6 +377,7 @@ final class AppConfig
             'IN_CUSTODY' => 'In Custody',
             'IN_TRANSIT' => 'In Transit (Unverified)',
             'RECEIPT_DISCREPANCY' => 'Receipt Discrepancy',
+            'REJECTED_RETURN_PENDING' => 'Rejected — Pending Return / Reconciliation',
         ];
     }
 
@@ -372,9 +387,15 @@ final class AppConfig
     public static function movementStatuses(): array
     {
         return [
-            'DISPATCHED' => 'Dispatched (Pending Receipt)',
+            'DRAFT' => 'Draft (Not Dispatched)',
+            'DISPATCHED' => 'Dispatched (Awaiting Transit / Receipt)',
+            'IN_TRANSIT' => 'In Transit',
             'RECEIVED' => 'Received & Acknowledged',
+            'DISCREPANCY_OPEN' => 'Discrepancy Open',
             'EXCEPTION_PENDING_REVIEW' => 'Discrepancy Pending Review',
+            'REJECTED' => 'Rejected at Receipt',
+            'RETURNED' => 'Returned & Closed',
+            'CANCELLED' => 'Cancelled Before Dispatch',
         ];
     }
 
@@ -387,6 +408,69 @@ final class AppConfig
             'INITIAL_DISPATCH_TO_SEALING' => 'Initial Dispatch to Sealing Section',
             'SEALING_TO_SCRUTINY' => 'Sealed Bundle Dispatch to Scrutiny',
             'SCRUTINY_TO_BENCH_CLERK' => 'Registered Bundle Dispatch to Bench Clerk',
+            'SECTION_TO_SECTION' => 'Section-to-Section Transfer',
+            'TABLE_TO_TABLE' => 'Work-Table-to-Work-Table Transfer',
+            'COURT_HALL_SUBMISSION' => 'Court Hall Custody Submission',
+            'COURT_HALL_RETURN' => 'Court Hall Custody Return',
+            'COPY_SECTION_DISPATCH' => 'Copy Section Temporary Dispatch',
+            'COPY_SECTION_RETURN' => 'Copy Section Return',
+            'INTER_COURT_TEMPORARY' => 'Temporary Inter-Court Custody Movement',
+            'INTER_COURT_PERMANENT_TRANSFER' => 'Permanent Inter-Court Ownership Transfer (Sheristadar)',
+            'DOCUMENT_DISPATCH' => 'Independent Document Dispatch',
+            'DOCUMENT_RETURN' => 'Independent Document Return',
+            'REJECTED_RETURN' => 'Return of Rejected Receipt',
+            'RETURN_MOVEMENT' => 'Return Movement',
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function movementTransferModes(): array
+    {
+        return [
+            'STANDARD_WORKFLOW' => 'Initial Registration Workflow',
+            'TEMPORARY' => 'Temporary Custody Movement',
+            'PERMANENT_INTERNAL' => 'Internal Section / Table Transfer',
+            'PERMANENT_INTER_COURT' => 'Permanent Inter-Court Ownership Transfer',
+            'RETURN' => 'Return Movement',
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function movementSubjectTypes(): array
+    {
+        return [
+            'BUNDLE' => 'Entire Case Bundle',
+            'DOCUMENT' => 'Individual Physical Document',
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function returnStatuses(): array
+    {
+        return [
+            'NOT_REQUIRED' => 'No Return Required',
+            'PENDING_RETURN' => 'Pending Return',
+            'RETURN_IN_TRANSIT' => 'Return In Transit',
+            'RETURNED' => 'Returned',
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function inventoryVerificationStatuses(): array
+    {
+        return [
+            'NOT_VERIFIED' => 'Not Yet Verified',
+            'VERIFIED_COMPLETE' => 'Verified Complete',
+            'VERIFIED_PARTIAL' => 'Partially Verified',
+            'DISCREPANCY_FOUND' => 'Discrepancy Found',
         ];
     }
 
@@ -456,6 +540,7 @@ final class AppConfig
             'IN_TRANSIT' => 'In Transit',
             'RECEIPT_DISCREPANCY' => 'Receipt Discrepancy',
             'HELD_SEPARATELY' => 'Held Separately',
+            'REJECTED_RETURN_PENDING' => 'Rejected — Pending Return / Reconciliation',
         ];
     }
 

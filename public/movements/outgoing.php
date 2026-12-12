@@ -1,22 +1,23 @@
 <?php
 /**
- * JUDICIAL TRACK — Phase 05 Scoped Outgoing Bundles & Dispatch
- * Allows authorised Common Filing, Sealing, and Scrutiny staff to dispatch ready bundles in custody.
+ * JUDICIAL TRACK — Phase 05 & Phase 07 Scoped Outgoing Files & Dispatch Queue
+ * Preserves initial Sealing/Scrutiny/Bench Clerk dispatches while supporting all unified Phase 07 dispatches.
  */
 
 declare(strict_types=1);
 
 require_once __DIR__ . '/../../app/bootstrap.php';
+require_once __DIR__ . '/../../includes/layout_bridge.php';
 
 use JudicialTrack\Config\AppConfig;
 use JudicialTrack\Config\Database;
 use JudicialTrack\Core\AccessControl;
 use JudicialTrack\Core\Csrf;
 use JudicialTrack\Core\Pagination;
-use JudicialTrack\Core\Session;
 use JudicialTrack\Core\Validator;
 use JudicialTrack\Middleware;
 use JudicialTrack\Models\CaseWorkflowRepository;
+use JudicialTrack\Models\FileMovementRepository;
 
 $user = Middleware\jt_require_auth('../');
 $roleCode = (string) ($user['role_code'] ?? '');
@@ -30,12 +31,18 @@ $isSectionDispatcher = in_array($roleCode, [AppConfig::ROLE_SECTION_STAFF, AppCo
     && in_array($secType, ['SEALING', 'SCRUTINY'], true)
     && AccessControl::hasPermission(AppConfig::PERM_BUNDLE_DISPATCH_SECTION, $user);
 
-if (!$isInitialDispatcher && !$isSectionDispatcher) {
-    AccessControl::denyAccess('OUTGOING_DISPATCH_FORBIDDEN', 'Access denied: bundle dispatch is not authorised for your current role or section.', '../');
+$isPhase07Dispatcher = in_array($roleCode, [AppConfig::ROLE_SECTION_STAFF, AppConfig::ROLE_TABLE_STAFF, AppConfig::ROLE_COMMON_FILING_STAFF], true)
+    && (AccessControl::hasPermission(AppConfig::PERM_MOVEMENT_DISPATCH, $user)
+        || AccessControl::hasPermission(AppConfig::PERM_MOVEMENT_CREATE, $user)
+        || AccessControl::hasPermission(AppConfig::PERM_MOVEMENT_RETURN, $user));
+
+if (!$isInitialDispatcher && !$isSectionDispatcher && !$isPhase07Dispatcher) {
+    AccessControl::denyAccess('OUTGOING_DISPATCH_FORBIDDEN', 'Access denied: file dispatch is not authorised for your current role or section.', '../');
 }
 
 $pdo = Database::getConnection();
 $wfRepo = new CaseWorkflowRepository($pdo);
+$movRepo = new FileMovementRepository($pdo);
 $ip = $_SERVER['REMOTE_ADDR'] ?? null;
 $errors = [];
 
@@ -48,7 +55,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $destTblId = Validator::positiveInt($_POST['destination_table_id'] ?? null);
         $res = $wfRepo->dispatchBundle($user, $bundleId, $destSecId, $destTblId, $_POST['dispatch_remarks'] ?? null, $ip);
         if ($res['success']) {
-            Session::setFlash('workspace_success', 'Bundle dispatched. Physical custody stays IN TRANSIT until recipient confirmation.');
+            jt_role_flash($user, 'success', 'Bundle dispatched. Physical custody stays IN TRANSIT until recipient confirmation.');
             header('Location: outgoing.php');
             exit;
         }
@@ -56,40 +63,46 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-$readyStage = match ($secType) {
+$readyStage = ($isInitialDispatcher || $isSectionDispatcher) ? match ($secType) {
     'COMMON_FILING' => 'REGISTERED',
     'SEALING' => 'SEALING_COMPLETED',
     'SCRUTINY' => 'PERMANENT_NUMBER_ASSIGNED',
     default => '',
-};
+} : '';
 
 $readyBundles = $readyStage !== ''
     ? $wfRepo->searchCases($user, ['custody_only_here' => true, 'registration_stage' => $readyStage], 50, 0)['rows']
     : [];
 
 $page = Validator::positiveInt($_GET['page'] ?? 1) ?? 1;
-$outTotal = $wfRepo->listScopedMovements($user, 'outgoing', 1, 0)['total'];
+$outFilters = ['direction' => 'origin'];
+$outTotal = $movRepo->searchMovements($user, $outFilters, 1, 0)['total'];
 $pagination = Pagination::resolve($outTotal, $page, Pagination::DEFAULT_PER_PAGE);
-$outgoingRows = $wfRepo->listScopedMovements($user, 'outgoing', $pagination['per_page'], $pagination['offset'])['rows'];
+$outgoingRows = $movRepo->searchMovements($user, $outFilters, $pagination['per_page'], $pagination['offset'])['rows'];
 
 $movLabels = AppConfig::movementStatuses();
+$purposeLabels = AppConfig::movementPurposes();
 
-$pageTitle = 'Outgoing Bundles — JUDICIAL TRACK';
+$pageTitle = 'Outgoing Files & Dispatch — JUDICIAL TRACK';
 $activeNav = 'outgoing-bundles';
 $basePath = '../';
 $breadcrumbs = [
-    ['label' => $isInitialDispatcher ? 'Case Registration' : 'Workflow'],
-    ['label' => 'Outgoing Bundles'],
+    ['label' => 'File Movements', 'href' => 'dashboard.php'],
+    ['label' => 'Outgoing Queue'],
 ];
-
-require __DIR__ . '/../../includes/workspace_header.php';
+$headerVars = compact('user', 'pageTitle', 'activeNav', 'basePath', 'breadcrumbs');
+jt_require_shell_header($user, $headerVars);
 ?>
 <div class="page-header">
     <div>
-        <h1 class="page-header__title">Outgoing Bundles &amp; Dispatch</h1>
-        <p class="page-header__subtitle">Dispatch ready physical bundles in your custody to the concerned court's next workflow section.</p>
+        <h1 class="page-header__title">Outgoing Files &amp; Dispatch</h1>
+        <p class="page-header__subtitle">Dispatch ready bundles in your custody or initiate new internal/inter-court bundle and document movements.</p>
     </div>
     <div class="page-header__actions">
+        <?php if ($isPhase07Dispatcher) : ?>
+            <a class="btn btn--primary btn--sm" href="create.php">Initiate New Movement</a>
+        <?php endif; ?>
+        <a class="btn btn--outline btn--sm" href="dashboard.php">Movement Dashboard</a>
         <a class="btn btn--outline btn--sm" href="history.php">Movement History</a>
     </div>
 </div>
@@ -104,17 +117,18 @@ require __DIR__ . '/../../includes/workspace_header.php';
     </div>
 <?php endif; ?>
 
-<!-- Ready for Dispatch -->
+<?php if ($readyStage !== '') : ?>
+<!-- Phase 05 Initial Registration Stage Ready Queue -->
 <section class="panel" aria-labelledby="ready-dispatch-heading">
     <div class="panel__header">
         <div>
-            <h2 class="panel__title" id="ready-dispatch-heading">Bundles Ready for Dispatch</h2>
-            <p class="panel__subtitle"><?php echo count($readyBundles); ?> bundle(s) currently in your custody at the required dispatch stage</p>
+            <h2 class="panel__title" id="ready-dispatch-heading">Initial Workflow Bundles Ready for Dispatch</h2>
+            <p class="panel__subtitle"><?php echo count($readyBundles); ?> bundle(s) currently in your custody at stage <?php echo jt_escape($readyStage); ?></p>
         </div>
     </div>
     <div class="panel__body">
         <?php if ($readyBundles === []) : ?>
-            <div class="empty-state">No bundles in your custody are currently ready for onward dispatch.</div>
+            <div class="empty-state">No bundles in your custody are currently waiting at this initial registration dispatch stage.</div>
         <?php else : ?>
             <div class="incoming-list">
                 <?php foreach ($readyBundles as $row) :
@@ -183,13 +197,14 @@ require __DIR__ . '/../../includes/workspace_header.php';
         <?php endif; ?>
     </div>
 </section>
+<?php endif; ?>
 
 <!-- Outgoing Movements Log -->
 <section class="panel" aria-labelledby="outgoing-log-heading">
     <div class="panel__header">
         <div>
-            <h2 class="panel__title" id="outgoing-log-heading">Dispatched Outgoing Movements</h2>
-            <p class="panel__subtitle"><?php echo $pagination['total']; ?> outgoing movement(s) dispatched from your scope</p>
+            <h2 class="panel__title" id="outgoing-log-heading">Outgoing &amp; Draft Movements From Your Desk</h2>
+            <p class="panel__subtitle"><?php echo $pagination['total']; ?> movement(s) initiated from your scope</p>
         </div>
     </div>
     <div class="panel__body panel__body--flush">
@@ -197,41 +212,46 @@ require __DIR__ . '/../../includes/workspace_header.php';
             <table class="data-table">
                 <thead>
                     <tr>
-                        <th>Movement Ref</th>
-                        <th>Bundle &amp; Case</th>
+                        <th>Movement Ref &amp; Purpose</th>
+                        <th>Subject (Bundle / Doc)</th>
                         <th>Destination</th>
-                        <th>Dispatched At</th>
-                        <th>Receipt Status</th>
+                        <th>Dispatched / Created</th>
+                        <th>Status</th>
+                        <th>Actions</th>
                     </tr>
                 </thead>
                 <tbody>
                     <?php if ($outgoingRows === []) : ?>
-                        <tr><td colspan="5" class="empty-state">No outgoing dispatches recorded from your unit yet.</td></tr>
+                        <tr><td colspan="6" class="empty-state">No outgoing movements recorded from your unit yet.</td></tr>
                     <?php else : ?>
                         <?php foreach ($outgoingRows as $m) :
                             $ms = (string) $m['movement_status'];
+                            $destText = !empty($m['dest_is_common'])
+                                ? (string) $m['dest_section_name']
+                                : trim((string) ($m['dest_court_name'] ?? '') . ' / ' . (string) $m['dest_section_name']);
+                            if (!empty($m['dest_table_name'])) {
+                                $destText .= ' / ' . (string) $m['dest_table_name'];
+                            }
                             ?>
                             <tr>
-                                <td><span class="cell-code"><?php echo jt_escape((string) $m['movement_reference']); ?></span></td>
                                 <td>
-                                    <div class="cell-primary"><a href="../cases/detail.php?case_id=<?php echo (int) $m['case_id']; ?>"><?php echo jt_escape((string) $m['bundle_reference']); ?></a></div>
+                                    <a class="cell-code" href="detail.php?movement_id=<?php echo (int) $m['id']; ?>"><?php echo jt_escape((string) $m['movement_reference']); ?></a>
+                                    <div class="cell-secondary"><?php echo jt_escape($purposeLabels[(string) $m['movement_purpose']] ?? (string) $m['movement_purpose']); ?></div>
+                                </td>
+                                <td>
+                                    <span class="badge <?php echo (string) ($m['subject_type'] ?? 'BUNDLE') === 'DOCUMENT' ? 'badge--gold' : 'badge--navy'; ?>"><?php echo jt_escape((string) ($m['subject_type'] ?? 'BUNDLE')); ?></span>
+                                    <div class="cell-primary"><a href="../cases/detail.php?case_id=<?php echo (int) $m['case_id']; ?>"><?php echo jt_escape(!empty($m['document_reference']) ? (string) $m['document_reference'] : (string) $m['bundle_reference']); ?></a></div>
                                     <div class="cell-secondary"><?php echo jt_escape((string) ($m['permanent_case_number'] ?: $m['temporary_case_number'])); ?></div>
                                 </td>
+                                <td><?php echo jt_escape($destText); ?></td>
+                                <td><?php echo jt_escape(Validator::formatIst((string) ($m['dispatched_at'] ?: $m['created_at']))); ?></td>
                                 <td>
-                                    <div><?php echo jt_escape((string) $m['dest_court_name'] . ' / ' . (string) $m['dest_section_name']); ?></div>
-                                    <?php if (!empty($m['dest_table_name'])) : ?>
-                                        <div class="cell-secondary"><?php echo jt_escape((string) $m['dest_table_name']); ?></div>
-                                    <?php endif; ?>
-                                </td>
-                                <td><?php echo jt_escape(Validator::formatIst((string) $m['dispatched_at'])); ?></td>
-                                <td>
-                                    <span class="badge <?php echo $ms === 'RECEIVED' ? 'badge--active' : ($ms === 'DISPATCHED' ? 'badge--warn' : 'badge--danger'); ?>">
+                                    <span class="badge <?php echo in_array($ms, ['RECEIVED', 'RETURNED'], true) ? 'badge--active' : (in_array($ms, ['DISPATCHED', 'IN_TRANSIT'], true) ? 'badge--warn' : 'badge--danger'); ?>">
                                         <?php echo jt_escape($movLabels[$ms] ?? $ms); ?>
                                     </span>
-                                    <?php if (!empty($m['received_at'])) : ?>
-                                        <div class="cell-secondary"><?php echo jt_escape((string) ($m['received_by_name'] ?? 'Staff')); ?> &middot; <?php echo jt_escape(Validator::formatIst((string) $m['received_at'])); ?></div>
-                                    <?php endif; ?>
+                                    <?php if (!empty($m['is_overdue'])) : ?><div><span class="badge badge--danger">OVERDUE</span></div><?php endif; ?>
                                 </td>
+                                <td><a class="btn btn--outline btn--xs" href="detail.php?movement_id=<?php echo (int) $m['id']; ?>">Dossier</a></td>
                             </tr>
                         <?php endforeach; ?>
                     <?php endif; ?>
@@ -246,4 +266,4 @@ require __DIR__ . '/../../includes/workspace_header.php';
     <?php endif; ?>
 </section>
 <?php
-require __DIR__ . '/../../includes/workspace_footer.php';
+jt_require_shell_footer($user, $basePath);

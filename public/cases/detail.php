@@ -298,6 +298,11 @@ jt_require_shell_header($user, $headerVars);
             </div>
             <div class="panel__actions">
                 <a class="btn btn--primary btn--sm" href="documents.php?case_id=<?php echo $caseId; ?>">Open Document Index &amp; Actions</a>
+                <?php if ($activeMov === null && CaseAccessPolicy::canCreateOrDispatchBundleMovement($user, $bundleRowForPolicy)) : ?>
+                    <a class="btn btn--outline btn--sm" href="../movements/create.php?subject=BUNDLE&amp;bundle_id=<?php echo (int) $case['bundle_id']; ?>">Initiate Bundle Movement</a>
+                <?php elseif ($activeMov !== null) : ?>
+                    <a class="btn btn--outline btn--sm" href="../movements/detail.php?movement_id=<?php echo (int) $activeMov['id']; ?>">Inspect Active Movement</a>
+                <?php endif; ?>
                 <?php if (AccessControl::hasPermission(AppConfig::PERM_DOCUMENT_PRINT_QR, $user) && $docSummary['registered_total'] > 0) : ?>
                     <a class="btn btn--outline btn--sm" href="doc-labels.php?bundle_id=<?php echo (int) $case['bundle_id']; ?>">Print Document QR Labels</a>
                 <?php endif; ?>
@@ -619,14 +624,14 @@ jt_require_shell_header($user, $headerVars);
                             ?>
                             <tr>
                                 <td>
-                                    <div class="cell-code"><?php echo jt_escape((string) $m['movement_reference']); ?></div>
+                                    <a class="cell-code" href="../movements/detail.php?movement_id=<?php echo (int) $m['id']; ?>"><?php echo jt_escape((string) $m['movement_reference']); ?></a>
                                     <div class="cell-secondary"><?php echo jt_escape((string) $m['movement_purpose']); ?></div>
                                 </td>
                                 <td>
                                     <div class="cell-primary">
                                         <?php echo jt_escape((string) ($m['origin_court_name'] ?? 'Common Filing')); ?> / <?php echo jt_escape((string) $m['origin_section_name']); ?>
                                         &rarr;
-                                        <?php echo jt_escape((string) $m['dest_court_name']); ?> / <?php echo jt_escape((string) $m['dest_section_name']); ?>
+                                        <?php echo jt_escape((string) ($m['dest_court_name'] ?? 'Common Filing')); ?> / <?php echo jt_escape((string) $m['dest_section_name']); ?>
                                     </div>
                                     <?php if (!empty($m['dest_table_name'])) : ?>
                                         <div class="cell-secondary">Target Table: <?php echo jt_escape((string) $m['dest_table_name']); ?></div>
@@ -637,7 +642,7 @@ jt_require_shell_header($user, $headerVars);
                                 </td>
                                 <td>
                                     <div><?php echo jt_escape((string) ($m['dispatched_by_name'] ?? 'Staff')); ?></div>
-                                    <div class="cell-secondary"><?php echo jt_escape(Validator::formatIst((string) $m['dispatched_at'])); ?></div>
+                                    <div class="cell-secondary"><?php echo !empty($m['dispatched_at']) ? jt_escape(Validator::formatIst((string) $m['dispatched_at'])) : 'Draft'; ?></div>
                                 </td>
                                 <td>
                                     <?php if (!empty($m['received_at'])) : ?>

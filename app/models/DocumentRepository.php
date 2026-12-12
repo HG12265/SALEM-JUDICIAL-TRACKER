@@ -1260,7 +1260,7 @@ final class DocumentRepository
             return null;
         }
 
-        $activeMov = $this->fetchActiveMovementForBundle((int) $row['bundle_id']);
+        $activeMov = $this->fetchActiveMovementForDocument($documentId) ?? $this->fetchActiveMovementForBundle((int) $row['bundle_id']);
         $row['user_section_participated'] = $this->hasUserSectionParticipated($user, (int) $row['bundle_id']);
 
         if (!CaseAccessPolicy::canViewDocument($user, $row, $activeMov)) {
@@ -1949,6 +1949,33 @@ final class DocumentRepository
     /**
      * @return array<string, mixed>|null
      */
+    private function fetchActiveMovementForDocument(int $documentId): ?array
+    {
+        $stmt = $this->pdo->prepare(<<<'SQL'
+            SELECT
+                bm.*,
+                os.section_name AS origin_section_name,
+                ds.section_name AS dest_section_name,
+                dc.court_name AS dest_court_name,
+                dt.table_name AS dest_table_name
+            FROM bundle_movements bm
+            INNER JOIN sections os ON os.id = bm.origin_section_id
+            LEFT JOIN courts dc ON dc.id = bm.destination_court_id
+            INNER JOIN sections ds ON ds.id = bm.destination_section_id
+            LEFT JOIN section_tables dt ON dt.id = bm.destination_table_id
+            WHERE bm.document_id = :did
+              AND bm.subject_type = 'DOCUMENT'
+              AND bm.movement_status IN ('DISPATCHED', 'IN_TRANSIT', 'DISCREPANCY_OPEN', 'EXCEPTION_PENDING_REVIEW')
+            LIMIT 1
+        SQL);
+        $stmt->execute(['did' => $documentId]);
+        $row = $stmt->fetch();
+        return $row !== false ? $row : null;
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
     private function fetchActiveMovementForBundle(int $bundleId): ?array
     {
         $stmt = $this->pdo->prepare(<<<'SQL'
@@ -1960,11 +1987,11 @@ final class DocumentRepository
                 dt.table_name AS dest_table_name
             FROM bundle_movements bm
             INNER JOIN sections os ON os.id = bm.origin_section_id
-            INNER JOIN courts dc ON dc.id = bm.destination_court_id
+            LEFT JOIN courts dc ON dc.id = bm.destination_court_id
             INNER JOIN sections ds ON ds.id = bm.destination_section_id
             LEFT JOIN section_tables dt ON dt.id = bm.destination_table_id
             WHERE bm.bundle_id = :bid
-              AND bm.movement_status IN ('DISPATCHED', 'EXCEPTION_PENDING_REVIEW')
+              AND bm.movement_status IN ('DISPATCHED', 'IN_TRANSIT', 'DISCREPANCY_OPEN', 'EXCEPTION_PENDING_REVIEW')
             LIMIT 1
         SQL);
         $stmt->execute(['bid' => $bundleId]);

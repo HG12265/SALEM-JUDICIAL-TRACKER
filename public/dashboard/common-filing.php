@@ -13,6 +13,7 @@ use JudicialTrack\Core\AccessControl;
 use JudicialTrack\Middleware;
 use JudicialTrack\Models\CaseWorkflowRepository;
 use JudicialTrack\Models\DocumentRepository;
+use JudicialTrack\Models\FileMovementRepository;
 use JudicialTrack\Models\WorkspaceRepository;
 
 $user = Middleware\jt_require_common_filing_staff('../');
@@ -35,6 +36,7 @@ $counts = $overview['counts'];
 $isTableScoped = $assignedTable !== null;
 $caseCounters = $wfRepo->getRoleCaseCounters($user);
 $docCounters = $docRepo->getRoleDocumentCounters($user);
+$movMetrics = (new FileMovementRepository($pdo))->getMovementDashboardMetrics($user);
 
 $pageTitle = 'Common Filing Workspace — JUDICIAL TRACK';
 $activeNav = 'dashboard';
@@ -178,6 +180,8 @@ require __DIR__ . '/../../includes/workspace_header.php';
             <?php endif; ?>
             <?php if (AccessControl::hasPermission(AppConfig::PERM_BUNDLE_DISPATCH_INITIAL, $user)) : ?>
                 <a class="btn btn--outline btn--xs" href="../movements/outgoing.php">Outgoing Bundles</a>
+                <a class="btn btn--outline btn--xs" href="../movements/incoming.php">Incoming Returns (<?php echo (int) $movMetrics['total_incoming']; ?>)</a>
+                <a class="btn btn--outline btn--xs" href="../movements/dashboard.php">Movement Dashboard</a>
             <?php endif; ?>
         </div>
     </div>

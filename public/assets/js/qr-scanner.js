@@ -120,6 +120,9 @@
             grid.appendChild(createRow('Last Verified Location', d.last_location));
             grid.appendChild(createRow('Physical Presence', d.physical_presence_status));
             grid.appendChild(createRow('Last Verified', d.last_verified_at));
+            if (d.active_movement_ref) {
+                grid.appendChild(createRow('Active Movement', d.active_movement_ref));
+            }
 
             var docBtn = document.createElement('a');
             docBtn.className = 'btn btn--primary btn--xs';
@@ -133,6 +136,19 @@
 
             actions.appendChild(docBtn);
             actions.appendChild(idxBtn);
+            if (d.movement_url) {
+                var mDocBtn = document.createElement('a');
+                mDocBtn.className = 'btn btn--outline btn--xs';
+                mDocBtn.href = d.movement_url;
+                mDocBtn.textContent = 'Inspect Movement';
+                actions.appendChild(mDocBtn);
+            } else if (d.create_movement_url) {
+                var cDocMovBtn = document.createElement('a');
+                cDocMovBtn.className = 'btn btn--outline btn--xs';
+                cDocMovBtn.href = d.create_movement_url;
+                cDocMovBtn.textContent = 'Initiate Document Movement';
+                actions.appendChild(cDocMovBtn);
+            }
         } else {
             title.textContent = 'Bundle Identified: ' + d.bundle_reference;
             badge.className = 'badge badge--navy';
@@ -144,7 +160,7 @@
             grid.appendChild(createRow('Stage & Custody', d.registration_stage + ' · ' + d.custody_status));
             grid.appendChild(createRow('Last Verified Location', d.last_location));
             if (d.intended_destination) {
-                grid.appendChild(createRow('In Transit Destination', d.intended_destination));
+                grid.appendChild(createRow('In Transit Destination', (d.active_movement_ref ? d.active_movement_ref + ' · ' : '') + d.intended_destination));
             }
 
             var bIdxBtn = document.createElement('a');
@@ -159,6 +175,19 @@
 
             actions.appendChild(bIdxBtn);
             actions.appendChild(bDetBtn);
+            if (d.movement_url) {
+                var mBndBtn = document.createElement('a');
+                mBndBtn.className = 'btn btn--outline btn--xs';
+                mBndBtn.href = d.movement_url;
+                mBndBtn.textContent = 'Inspect Active Movement';
+                actions.appendChild(mBndBtn);
+            } else if (d.create_movement_url) {
+                var cBndMovBtn = document.createElement('a');
+                cBndMovBtn.className = 'btn btn--outline btn--xs';
+                cBndMovBtn.href = d.create_movement_url;
+                cBndMovBtn.textContent = 'Initiate Bundle Movement';
+                actions.appendChild(cBndMovBtn);
+            }
         }
 
         head.appendChild(title);

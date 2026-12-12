@@ -88,6 +88,24 @@ final class WorkspaceNav
                             'icon' => self::icon('scrutiny'),
                         ],
                         [
+                            'key' => 'movement-dashboard',
+                            'label' => 'Movement Dashboard',
+                            'href' => $basePath . 'movements/dashboard.php',
+                            'icon' => self::icon('dispatch'),
+                        ],
+                        [
+                            'key' => 'court-hall-movements',
+                            'label' => 'Court Hall Custody',
+                            'href' => $basePath . 'movements/court-hall.php',
+                            'icon' => self::icon('court'),
+                        ],
+                        [
+                            'key' => 'inter-court-transfers',
+                            'label' => 'Inter-Court Transfers',
+                            'href' => $basePath . 'movements/transfers.php',
+                            'icon' => self::icon('assignment'),
+                        ],
+                        [
                             'key' => 'movement-history',
                             'label' => 'Movement History',
                             'href' => $basePath . 'movements/history.php',
@@ -235,6 +253,22 @@ final class WorkspaceNav
                     'label' => 'Outgoing Bundles',
                     'href' => $basePath . 'movements/outgoing.php',
                     'icon' => self::icon('dispatch'),
+                ];
+            }
+            if (AccessControl::hasPermission(AppConfig::PERM_MOVEMENT_RECEIVE, $user)) {
+                $filingItems[] = [
+                    'key' => 'incoming-bundles',
+                    'label' => 'Incoming Returns',
+                    'href' => $basePath . 'movements/incoming.php',
+                    'icon' => self::icon('incoming'),
+                ];
+            }
+            if (AccessControl::hasPermission(AppConfig::PERM_MOVEMENT_VIEW, $user)) {
+                $filingItems[] = [
+                    'key' => 'movement-dashboard',
+                    'label' => 'Movement Dashboard',
+                    'href' => $basePath . 'movements/dashboard.php',
+                    'icon' => self::icon('activity'),
                 ];
             }
             if (AccessControl::hasPermission(AppConfig::PERM_DOCUMENT_RECONCILE, $user)) {
@@ -437,6 +471,20 @@ final class WorkspaceNav
                     'icon' => self::icon('scrutiny'),
                 ];
             }
+            if (AccessControl::hasPermission(AppConfig::PERM_MOVEMENT_VIEW, $user)) {
+                $items[] = [
+                    'key' => 'movement-dashboard',
+                    'label' => 'Movement Dashboard',
+                    'href' => $basePath . 'movements/dashboard.php',
+                    'icon' => self::icon('activity'),
+                ];
+                $items[] = [
+                    'key' => 'inter-court-transfers',
+                    'label' => 'Inter-Court Transfers',
+                    'href' => $basePath . 'movements/transfers.php',
+                    'icon' => self::icon('assignment'),
+                ];
+            }
             if (AccessControl::hasPermission(AppConfig::PERM_CASE_QR_LOOKUP, $user)) {
                 $items[] = [
                     'key' => 'case-lookup',
@@ -483,6 +531,34 @@ final class WorkspaceNav
                     'icon' => self::icon('scrutiny'),
                 ];
             }
+            if (AccessControl::hasPermission(AppConfig::PERM_MOVEMENT_CREATE, $user)) {
+                $items[] = [
+                    'key' => 'movement-create',
+                    'label' => 'Initiate Movement',
+                    'href' => $basePath . 'movements/create.php',
+                    'icon' => self::icon('dispatch'),
+                ];
+            }
+            if (AccessControl::hasPermission(AppConfig::PERM_MOVEMENT_VIEW, $user)) {
+                $items[] = [
+                    'key' => 'movement-dashboard',
+                    'label' => 'Movement Dashboard',
+                    'href' => $basePath . 'movements/dashboard.php',
+                    'icon' => self::icon('activity'),
+                ];
+                $items[] = [
+                    'key' => 'court-hall-movements',
+                    'label' => 'Court Hall Custody',
+                    'href' => $basePath . 'movements/court-hall.php',
+                    'icon' => self::icon('court'),
+                ];
+                $items[] = [
+                    'key' => 'copy-section-movements',
+                    'label' => 'Copy Section Loop',
+                    'href' => $basePath . 'movements/copy-section.php',
+                    'icon' => self::icon('section'),
+                ];
+            }
             $items[] = [
                 'key' => 'movement-history',
                 'label' => 'Movement History',
@@ -501,6 +577,115 @@ final class WorkspaceNav
                 'heading' => 'BENCH CLERK CUSTODY',
                 'items' => $items,
             ];
+        }
+
+        if ($sectionType === 'COURT_HALL') {
+            $items = [
+                [
+                    'key' => 'court-hall-movements',
+                    'label' => 'Court Hall Custody',
+                    'href' => $basePath . 'movements/court-hall.php',
+                    'icon' => self::icon('court'),
+                ],
+                [
+                    'key' => 'incoming-bundles',
+                    'label' => 'Incoming Files',
+                    'href' => $basePath . 'movements/incoming.php',
+                    'icon' => self::icon('incoming'),
+                ],
+                [
+                    'key' => 'outgoing-bundles',
+                    'label' => 'Outgoing Returns',
+                    'href' => $basePath . 'movements/outgoing.php',
+                    'icon' => self::icon('dispatch'),
+                ],
+                [
+                    'key' => 'movement-dashboard',
+                    'label' => 'Movement Dashboard',
+                    'href' => $basePath . 'movements/dashboard.php',
+                    'icon' => self::icon('activity'),
+                ],
+                [
+                    'key' => 'case-lookup',
+                    'label' => 'QR Scanner & Lookup',
+                    'href' => $basePath . 'cases/lookup.php',
+                    'icon' => self::icon('qr'),
+                ],
+            ];
+            return ['heading' => 'COURT HALL CUSTODY', 'items' => $items];
+        }
+
+        if ($sectionType === 'COPY') {
+            $items = [
+                [
+                    'key' => 'copy-section-movements',
+                    'label' => 'Copy Section Loop',
+                    'href' => $basePath . 'movements/copy-section.php',
+                    'icon' => self::icon('section'),
+                ],
+                [
+                    'key' => 'incoming-bundles',
+                    'label' => 'Incoming Files',
+                    'href' => $basePath . 'movements/incoming.php',
+                    'icon' => self::icon('incoming'),
+                ],
+                [
+                    'key' => 'outgoing-bundles',
+                    'label' => 'Outgoing Returns',
+                    'href' => $basePath . 'movements/outgoing.php',
+                    'icon' => self::icon('dispatch'),
+                ],
+                [
+                    'key' => 'movement-dashboard',
+                    'label' => 'Movement Dashboard',
+                    'href' => $basePath . 'movements/dashboard.php',
+                    'icon' => self::icon('activity'),
+                ],
+                [
+                    'key' => 'case-lookup',
+                    'label' => 'QR Scanner & Lookup',
+                    'href' => $basePath . 'cases/lookup.php',
+                    'icon' => self::icon('qr'),
+                ],
+            ];
+            return ['heading' => 'COPY SECTION CUSTODY', 'items' => $items];
+        }
+
+        if (in_array($sectionType, ['RECORD_SECTION', 'MISCELLANEOUS'], true)
+            && AccessControl::hasPermission(AppConfig::PERM_MOVEMENT_VIEW, $user)) {
+            $items = [
+                [
+                    'key' => 'movement-dashboard',
+                    'label' => 'Movement Dashboard',
+                    'href' => $basePath . 'movements/dashboard.php',
+                    'icon' => self::icon('activity'),
+                ],
+                [
+                    'key' => 'incoming-bundles',
+                    'label' => 'Incoming Files',
+                    'href' => $basePath . 'movements/incoming.php',
+                    'icon' => self::icon('incoming'),
+                ],
+                [
+                    'key' => 'outgoing-bundles',
+                    'label' => 'Outgoing Dispatch',
+                    'href' => $basePath . 'movements/outgoing.php',
+                    'icon' => self::icon('dispatch'),
+                ],
+                [
+                    'key' => 'movement-history',
+                    'label' => 'Movement History',
+                    'href' => $basePath . 'movements/history.php',
+                    'icon' => self::icon('history'),
+                ],
+                [
+                    'key' => 'case-lookup',
+                    'label' => 'QR Scanner & Lookup',
+                    'href' => $basePath . 'cases/lookup.php',
+                    'icon' => self::icon('qr'),
+                ],
+            ];
+            return ['heading' => 'CUSTODY & MOVEMENTS', 'items' => $items];
         }
 
         return null;

@@ -33,8 +33,14 @@ final class CaseAccessPolicy
         $respCourtId = (int) ($caseBundleRow['current_responsible_court_id'] ?? 0);
 
         if ($role === AppConfig::ROLE_COURT_ADMIN) {
+            $userCourtId = (int) ($user['court_id'] ?? 0);
+            $currCourtId = isset($caseBundleRow['current_court_id']) ? (int) $caseBundleRow['current_court_id'] : 0;
+            $hasActiveMove = $activeMovement !== null && (
+                (int) ($activeMovement['origin_court_id'] ?? 0) === $userCourtId
+                || (int) ($activeMovement['destination_court_id'] ?? 0) === $userCourtId
+            );
             return AccessControl::hasPermission(AppConfig::PERM_CASE_VIEW_COURT, $user)
-                && (int) ($user['court_id'] ?? 0) === $respCourtId;
+                && ($userCourtId === $respCourtId || $userCourtId === $currCourtId || $hasActiveMove);
         }
 
         if ($role === AppConfig::ROLE_COMMON_FILING_STAFF) {
@@ -60,11 +66,11 @@ final class CaseAccessPolicy
             $userSectionId = (int) ($user['section_id'] ?? 0);
             $userTableId = isset($user['table_id']) && $user['table_id'] !== null ? (int) $user['table_id'] : null;
 
-            if ($userCourtId <= 0 || $userCourtId !== $respCourtId) {
+            if ($userCourtId <= 0) {
                 return false;
             }
 
-            // 1. Currently in custody at user's section/table
+            // 1. Currently in custody at user's court/section/table (supports temporary inter-court custody in Court B)
             $currCourtId = isset($caseBundleRow['current_court_id']) ? (int) $caseBundleRow['current_court_id'] : 0;
             $currSectionId = (int) ($caseBundleRow['current_section_id'] ?? 0);
             $currTableId = isset($caseBundleRow['current_table_id']) && $caseBundleRow['current_table_id'] !== null ? (int) $caseBundleRow['current_table_id'] : null;
@@ -86,7 +92,7 @@ final class CaseAccessPolicy
                 }
             }
 
-            // 3. Previously handled by this section (via historical movement) if section/table matches
+            // 3. Previously handled by this section/table (scoped SQL checks court_id+section_id)
             return !empty($caseBundleRow['user_section_participated']);
         }
 
@@ -275,14 +281,19 @@ final class CaseAccessPolicy
             return true;
         }
 
-        // Also allow if the individual document itself is currently in user's custody (prepared for Phase 07)
+        // Also allow if the individual document itself is currently in user's custody (including HELD_SEPARATELY) or active movement endpoint
+        $rawDocCust = (string) ($docCaseBundleRow['doc_custody_status'] ?? 'IN_CUSTODY');
         $docCustody = [
-            'custody_status' => (string) ($docCaseBundleRow['doc_custody_status'] ?? 'IN_CUSTODY'),
+            'custody_status' => $rawDocCust === 'HELD_SEPARATELY' ? 'IN_CUSTODY' : $rawDocCust,
             'current_court_id' => $docCaseBundleRow['doc_current_court_id'] ?? null,
             'current_section_id' => $docCaseBundleRow['doc_current_section_id'] ?? null,
             'current_table_id' => $docCaseBundleRow['doc_current_table_id'] ?? null,
         ];
         if ((string) $docCustody['custody_status'] === 'IN_CUSTODY' && self::hasCustodyAuthority($user, $docCustody)) {
+            return true;
+        }
+
+        if ($activeMovement !== null && (self::matchesMovementEndpoint($user, $activeMovement, 'origin') || self::matchesMovementEndpoint($user, $activeMovement, 'destination'))) {
             return true;
         }
 
@@ -370,6 +381,208 @@ final class CaseAccessPolicy
         }
 
         return in_array($secType, ['SCRUTINY', 'BENCH_CLERK'], true);
+    }
+
+    /**
+     * Phase 07: Check whether user can view a unified movement record within permitted scope.
+     *
+     * @param array<string, mixed> $user
+     * @param array<string, mixed> $movement
+     */
+    public static function canViewMovement(array $user, array $movement): bool
+    {
+        $role = (string) ($user['role_code'] ?? '');
+
+        if ($role === AppConfig::ROLE_SUPER_ADMIN) {
+            return AccessControl::canAccessDistrict($user)
+                && (AccessControl::hasPermission(AppConfig::PERM_MOVEMENT_VIEW, $user)
+                    || AccessControl::hasPermission(AppConfig::PERM_CASE_VIEW_DISTRICT, $user));
+        }
+
+        if ($role === AppConfig::ROLE_COURT_ADMIN) {
+            $userCourtId = (int) ($user['court_id'] ?? 0);
+            $hasPerm = AccessControl::hasPermission(AppConfig::PERM_MOVEMENT_VIEW, $user)
+                || AccessControl::hasPermission(AppConfig::PERM_CASE_VIEW_COURT, $user);
+            if (!$hasPerm || $userCourtId <= 0) {
+                return false;
+            }
+            return (int) ($movement['origin_court_id'] ?? 0) === $userCourtId
+                || (int) ($movement['destination_court_id'] ?? 0) === $userCourtId
+                || (int) ($movement['current_responsible_court_id'] ?? 0) === $userCourtId;
+        }
+
+        if (!AccessControl::hasPermission(AppConfig::PERM_MOVEMENT_VIEW, $user)
+            && !AccessControl::hasPermission(AppConfig::PERM_CASE_VIEW_COURT, $user)
+            && !AccessControl::hasPermission(AppConfig::PERM_COMMON_FILING_ACCESS, $user)) {
+            return false;
+        }
+
+        return self::matchesMovementEndpoint($user, $movement, 'origin')
+            || self::matchesMovementEndpoint($user, $movement, 'destination');
+    }
+
+    /**
+     * Phase 07: Check whether user may create/dispatch a general Phase 07 bundle movement (post-registration).
+     *
+     * @param array<string, mixed> $user
+     * @param array<string, mixed> $bundle
+     */
+    public static function canCreateOrDispatchBundleMovement(array $user, array $bundle): bool
+    {
+        $hasMovePerm = AccessControl::hasPermission(AppConfig::PERM_MOVEMENT_CREATE, $user)
+            || AccessControl::hasPermission(AppConfig::PERM_MOVEMENT_DISPATCH, $user);
+        if (!$hasMovePerm) {
+            return false;
+        }
+        if ((string) ($bundle['registration_stage'] ?? '') !== 'INITIAL_REGISTRATION_COMPLETE') {
+            return false;
+        }
+        return self::hasCustodyAuthority($user, $bundle);
+    }
+
+    /**
+     * Phase 07: Check whether user may create/dispatch an independent individual document movement.
+     *
+     * @param array<string, mixed> $user
+     * @param array<string, mixed> $doc
+     */
+    public static function canCreateOrDispatchDocumentMovement(array $user, array $doc): bool
+    {
+        $hasMovePerm = AccessControl::hasPermission(AppConfig::PERM_MOVEMENT_CREATE, $user)
+            || AccessControl::hasPermission(AppConfig::PERM_MOVEMENT_DISPATCH, $user);
+        if (!$hasMovePerm) {
+            return false;
+        }
+        if (!in_array((string) ($doc['document_status'] ?? ''), ['ACTIVE', 'SUPPLEMENTARY'], true)) {
+            return false;
+        }
+        if (!in_array((string) ($doc['custody_status'] ?? ''), ['IN_CUSTODY', 'HELD_SEPARATELY'], true)) {
+            return false;
+        }
+
+        // Normalize custody_status for hasCustodyAuthority boundary check
+        $normDoc = $doc;
+        $normDoc['custody_status'] = 'IN_CUSTODY';
+        return self::hasCustodyAuthority($user, $normDoc);
+    }
+
+    /**
+     * Phase 07: Check whether user may receive/verify/reject an incoming unified movement (Bundle or Document).
+     *
+     * @param array<string, mixed> $user
+     * @param array<string, mixed> $movement
+     */
+    public static function canReceiveUnifiedMovement(array $user, array $movement): bool
+    {
+        $hasRecvPerm = AccessControl::hasPermission(AppConfig::PERM_MOVEMENT_RECEIVE, $user)
+            || AccessControl::hasPermission(AppConfig::PERM_BUNDLE_RECEIVE, $user);
+        if (!$hasRecvPerm) {
+            return false;
+        }
+
+        $role = (string) ($user['role_code'] ?? '');
+        if (!in_array($role, [AppConfig::ROLE_SECTION_STAFF, AppConfig::ROLE_TABLE_STAFF, AppConfig::ROLE_COMMON_FILING_STAFF], true)) {
+            return false;
+        }
+
+        if ((string) ($movement['movement_purpose'] ?? '') === 'INTER_COURT_PERMANENT_TRANSFER') {
+            if (!AccessControl::hasPermission(AppConfig::PERM_MOVEMENT_INTER_COURT_TRANSFER, $user)
+                || strtoupper((string) ($user['section_type'] ?? '')) !== 'SCRUTINY') {
+                return false;
+            }
+        }
+
+        return self::matchesMovementEndpoint($user, $movement, 'destination');
+    }
+
+    /**
+     * Phase 07: Check Sheristadar / authorised inter-court transfer dispatch authority.
+     * Permanent ownership transfer strictly requires Scrutiny (Sheristadar) custody + MOVEMENT_INTER_COURT_TRANSFER.
+     *
+     * @param array<string, mixed> $user
+     * @param array<string, mixed> $item Bundle or Document custody record
+     */
+    public static function canInitiateInterCourtTransfer(array $user, array $item, string $transferMode): bool
+    {
+        if (!AccessControl::hasPermission(AppConfig::PERM_MOVEMENT_INTER_COURT_TRANSFER, $user)) {
+            return false;
+        }
+        $normItem = $item;
+        if (($normItem['custody_status'] ?? '') === 'HELD_SEPARATELY') {
+            $normItem['custody_status'] = 'IN_CUSTODY';
+        }
+        if (!self::hasCustodyAuthority($user, $normItem)) {
+            return false;
+        }
+
+        $secType = strtoupper((string) ($user['section_type'] ?? ''));
+        if ($transferMode === 'PERMANENT_INTER_COURT') {
+            return $secType === 'SCRUTINY';
+        }
+
+        return in_array($secType, ['SCRUTINY', 'BENCH_CLERK', 'RECORD_SECTION'], true);
+    }
+
+    /**
+     * Phase 07: Check whether user can approve a configurable inter-court transfer.
+     *
+     * @param array<string, mixed> $user
+     * @param array<string, mixed> $movement
+     */
+    public static function canApproveInterCourtTransfer(array $user, array $movement): bool
+    {
+        if (!AccessControl::hasPermission(AppConfig::PERM_MOVEMENT_APPROVE_TRANSFER, $user)) {
+            return false;
+        }
+        $role = (string) ($user['role_code'] ?? '');
+        if ($role === AppConfig::ROLE_SUPER_ADMIN) {
+            return AccessControl::canAccessDistrict($user);
+        }
+        if ($role === AppConfig::ROLE_COURT_ADMIN) {
+            return (int) ($user['court_id'] ?? 0) === (int) ($movement['origin_court_id'] ?? 0);
+        }
+        return false;
+    }
+
+    /**
+     * Phase 07: Check whether user can initiate a return for a temporary or rejected movement.
+     *
+     * @param array<string, mixed> $user
+     * @param array<string, mixed> $movement
+     */
+    public static function canReturnMovement(array $user, array $movement): bool
+    {
+        if (!AccessControl::hasPermission(AppConfig::PERM_MOVEMENT_RETURN, $user)) {
+            return false;
+        }
+        $status = (string) ($movement['movement_status'] ?? '');
+        if ($status === 'RECEIVED' && !empty($movement['return_required']) && (string) ($movement['return_status'] ?? '') === 'PENDING_RETURN') {
+            return self::matchesMovementEndpoint($user, $movement, 'destination');
+        }
+        if ($status === 'REJECTED') {
+            return self::matchesMovementEndpoint($user, $movement, 'destination')
+                || self::matchesMovementEndpoint($user, $movement, 'origin');
+        }
+        return false;
+    }
+
+    /**
+     * Phase 07: Check whether user can reconcile an open movement discrepancy or rejected custody state.
+     *
+     * @param array<string, mixed> $user
+     * @param array<string, mixed> $movement
+     */
+    public static function canReconcileMovement(array $user, array $movement): bool
+    {
+        if (!AccessControl::hasPermission(AppConfig::PERM_MOVEMENT_RECONCILE, $user)) {
+            return false;
+        }
+        $status = (string) ($movement['movement_status'] ?? '');
+        if (!in_array($status, ['DISCREPANCY_OPEN', 'EXCEPTION_PENDING_REVIEW', 'REJECTED'], true)) {
+            return false;
+        }
+        return self::matchesMovementEndpoint($user, $movement, 'destination')
+            || self::matchesMovementEndpoint($user, $movement, 'origin');
     }
 
     /**
