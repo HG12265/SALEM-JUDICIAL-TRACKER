@@ -3,7 +3,9 @@
  * JUDICIAL TRACK — CLI Initial Super Admin Account Bootstrap
  * Creates the first district-level Super Admin securely inside a PostgreSQL transaction.
  *
- * Usage: php scripts/create_super_admin.php
+ * Usage:
+ *   php scripts/create_super_admin.php
+ *   php scripts/create_super_admin.php --replace   (creates a new Super Admin and deactivates prior active Super Admin(s))
  */
 
 declare(strict_types=1);
@@ -60,6 +62,8 @@ function jt_cli_prompt_secret(string $label): string
     return $line !== false ? rtrim($line, "\r\n") : '';
 }
 
+$isReplaceMode = in_array('--replace', $argv ?? [], true);
+
 fwrite(STDOUT, "=== JUDICIAL TRACK — Initial Super Admin Bootstrap ===\n");
 
 try {
@@ -79,25 +83,53 @@ if ($superAdminRoleId === false) {
     exit(1);
 }
 
-// Prevent accidental duplicate bootstrap
-$existsStmt = $pdo->prepare(<<<'SQL'
-    SELECT COUNT(*)
+// Inspect active Super Admin accounts
+$existingStmt = $pdo->prepare(<<<'SQL'
+    SELECT
+        u.id AS user_id,
+        u.staff_id,
+        u.username,
+        s.employee_code,
+        s.full_name,
+        ua.id AS assignment_id
     FROM user_assignments ua
     INNER JOIN roles r ON r.id = ua.role_id
     INNER JOIN users u ON u.id = ua.user_id
+    INNER JOIN staff s ON s.id = u.staff_id
     WHERE r.role_code = :role_code
       AND ua.is_active = TRUE
       AND ua.ended_at IS NULL
+      AND u.is_active = TRUE
+      AND s.is_active = TRUE
 SQL);
-$existsStmt->execute(['role_code' => AppConfig::ROLE_SUPER_ADMIN]);
-if ((int) $existsStmt->fetchColumn() > 0) {
+$existingStmt->execute(['role_code' => AppConfig::ROLE_SUPER_ADMIN]);
+$existingSuperAdmins = $existingStmt->fetchAll();
+
+if ($existingSuperAdmins !== [] && !$isReplaceMode) {
     fwrite(STDERR, "Aborted: An active Super Admin account already exists. Duplicate bootstrap is disabled.\n");
+    fwrite(STDERR, "To provision a replacement Super Admin and deactivate the existing one, run:\n");
+    fwrite(STDERR, "  php scripts/create_super_admin.php --replace\n");
     exit(1);
 }
 
-$employeeCode = strtoupper(jt_cli_prompt('Employee Code (e.g., EMP-SA-001)'));
+if ($isReplaceMode && $existingSuperAdmins !== []) {
+    fwrite(STDOUT, "\n[--replace mode] Existing active Super Admin(s) to be deactivated after creating replacement:\n");
+    foreach ($existingSuperAdmins as $sa) {
+        fwrite(STDOUT, "  - {$sa['username']} ({$sa['employee_code']} — {$sa['full_name']})\n");
+    }
+    fwrite(STDOUT, "Note: Choose a new Employee Code and Username (audit history preserves prior records).\n\n");
+}
+
+$employeeCode = strtoupper(jt_cli_prompt('Employee Code (e.g., EMP-SA-009)'));
 if ($employeeCode === '') {
     fwrite(STDERR, "Error: Employee Code is required.\n");
+    exit(1);
+}
+
+$dupEmpStmt = $pdo->prepare('SELECT 1 FROM staff WHERE upper(btrim(employee_code)) = :code LIMIT 1');
+$dupEmpStmt->execute(['code' => $employeeCode]);
+if ($dupEmpStmt->fetchColumn() !== false) {
+    fwrite(STDERR, "Error: Employee Code '{$employeeCode}' already exists. Please use a unique Employee Code.\n");
     exit(1);
 }
 
@@ -116,6 +148,13 @@ if ($designation === '') {
 $username = strtolower(jt_cli_prompt('Username (lowercase, 3-80 chars: a-z, 0-9, ., _, -)'));
 if (!preg_match('/^[a-z0-9._-]{3,80}$/', $username)) {
     fwrite(STDERR, "Error: Username must be 3-80 characters using lowercase letters, numbers, '.', '_', or '-'.\n");
+    exit(1);
+}
+
+$dupUserStmt = $pdo->prepare('SELECT 1 FROM users WHERE lower(btrim(username)) = :uname LIMIT 1');
+$dupUserStmt->execute(['uname' => $username]);
+if ($dupUserStmt->fetchColumn() !== false) {
+    fwrite(STDERR, "Error: Username '{$username}' already exists. Please choose a unique Username.\n");
     exit(1);
 }
 
@@ -200,31 +239,83 @@ try {
     $assignStmt->execute();
     $assignmentId = (int) $assignStmt->fetchColumn();
 
+    // Insert new replacement Super Admin first so trg_protect_final_super_admin stays satisfied
     $auditRepo = new AuditRepository($pdo);
+    $replacedAccounts = [];
+
+    if ($isReplaceMode && $existingSuperAdmins !== []) {
+        $endAssignStmt = $pdo->prepare(<<<'SQL'
+            UPDATE user_assignments
+            SET is_active = FALSE,
+                ended_at = CURRENT_TIMESTAMP,
+                ended_by = :ended_by
+            WHERE id = :assign_id
+              AND is_active = TRUE
+        SQL);
+        $deactivateUserStmt = $pdo->prepare(<<<'SQL'
+            UPDATE users
+            SET is_active = FALSE,
+                session_version = session_version + 1
+            WHERE id = :user_id
+        SQL);
+        $deactivateStaffStmt = $pdo->prepare(<<<'SQL'
+            UPDATE staff
+            SET is_active = FALSE
+            WHERE id = :staff_id
+        SQL);
+
+        foreach ($existingSuperAdmins as $oldSa) {
+            $endAssignStmt->bindValue(':ended_by', $userId, PDO::PARAM_INT);
+            $endAssignStmt->bindValue(':assign_id', (int) $oldSa['assignment_id'], PDO::PARAM_INT);
+            $endAssignStmt->execute();
+
+            $deactivateUserStmt->bindValue(':user_id', (int) $oldSa['user_id'], PDO::PARAM_INT);
+            $deactivateUserStmt->execute();
+
+            $deactivateStaffStmt->bindValue(':staff_id', (int) $oldSa['staff_id'], PDO::PARAM_INT);
+            $deactivateStaffStmt->execute();
+
+            $replacedAccounts[] = [
+                'user_id' => (int) $oldSa['user_id'],
+                'username' => (string) $oldSa['username'],
+                'employee_code' => (string) $oldSa['employee_code'],
+            ];
+        }
+    }
+
+    $auditAction = $replacedAccounts !== [] ? 'SUPER_ADMIN_REPLACED' : 'SUPER_ADMIN_BOOTSTRAP';
+    $auditDesc = $replacedAccounts !== []
+        ? 'Replacement Super Admin provisioned and prior active Super Admin account(s) deactivated via CLI.'
+        : 'Initial Super Admin account provisioned via CLI bootstrap script.';
+
     $auditRepo->recordAuditLog(
         $userId,
-        'SUPER_ADMIN_BOOTSTRAP',
+        $auditAction,
         'USER',
         $userId,
         null,
         null,
         null,
-        'Initial Super Admin account provisioned via CLI bootstrap script.',
+        $auditDesc,
         [
             'staff_id' => $staffId,
             'employee_code' => $employeeCode,
             'username' => $username,
             'assignment_id' => $assignmentId,
             'must_change_password' => $mustChangePassword,
+            'replaced_accounts' => $replacedAccounts,
         ],
         null
     );
 
     $pdo->commit();
-    fwrite(STDOUT, "\n[SUCCESS] Initial Super Admin created.\n");
+    fwrite(STDOUT, $replacedAccounts !== [] ? "\n[SUCCESS] Super Admin replaced.\n" : "\n[SUCCESS] Initial Super Admin created.\n");
     fwrite(STDOUT, "  Username:      {$username}\n");
     fwrite(STDOUT, "  Employee Code: {$employeeCode}\n");
     fwrite(STDOUT, "  Role:          SUPER_ADMIN\n");
+    if ($replacedAccounts !== []) {
+        fwrite(STDOUT, "  Deactivated:   " . count($replacedAccounts) . " prior Super Admin account(s)\n");
+    }
     exit(0);
 } catch (\Throwable $e) {
     if ($pdo->inTransaction()) {
